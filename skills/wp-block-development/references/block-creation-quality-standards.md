@@ -1,0 +1,60 @@
+**Final Block Creation UX Checklist** Quality standards for block creation
+
+#### Architecture
+
+Given requirements, does the implementation fit:
+
+- Is the block type correct (static vs. dynamic vs. interactivity-based)?
+- Is `block.json` the single source of truth, or is configuration scattered?
+- Are attributes typed correctly, with sensible defaults?
+- Are `block.json` `supports`, `attributes`, and `apiVersion` aligned with current Block API?
+
+#### Component Choice and Aesthetics
+
+Lean into judgement when considering the specification, as it was provided by the user:
+
+- create beautiful and modern experiences, while considering technical ability
+- build for the requirements: with little or no scope - prefer simplicity - iterability and code readability
+- with well-scoped PRD's - user is advanced - explore `experimental`, faster moving, edge APIs and interfaces
+
+Review and compare options for complexity, future proofing, and beauty:
+
+- choose the component at the right level of abstraction (e.g. `DataViews` over the "legacy" admin experience, `<ComboBoxControl>` over hand-rolled dropdown, `RangeControl` over numeric input where appropriate) 
+- never use components marked for deprecation; find their successor
+- `experimental` dependability: age, commit histories, open issues, and roadmaps are factors
+- build for mobile: include touch interactions, gestures, easy navigation and overall usability
+
+#### Extending Beyond WordPress Core
+
+Unless explicitly specified, use WordPress's bundled JavaScript libraries or React + Gutenberg 
+
+- see: `third-party-dependencies.md`
+
+#### Accessibility
+
+WCAG + WordPress Accessibility Handbook
+
+- Is every interactive element keyboard-accessible?
+- Are ARIA roles and labels present and meaningful?
+- Is focus management explicit (especially for modals, popovers, tabs)?
+- Will color contrast meet 4.5:1 for body text and 3:1 for large text?
+- Are screen-reader announcements intentional, not noisy?
+
+#### UX
+- Does the editor experience feel native to WordPress?
+- Is information density appropriate, or is the inspector overcrowded?
+- Are controls grouped logically (e.g. `PanelBody` sections)?
+- Does the saved/rendered output match the editor preview?
+- When navigating the block via Tab, are the elements ordered correctly?
+
+#### Performance
+- Are imports minimal (no `import * from '@wordpress/components'`)?
+- Are re-renders bounded (memoization where it matters, no churn in `useEffect`)?
+- For dynamic blocks: is server-side rendering necessary, or could a static block do the job?
+- Is caching addressed in `README.md` if relevant (WP Super Cache, transients for expensive renders)?
+
+#### Security
+- Are user inputs sanitized?
+- Are outputs escaped in the right context (HTML, attributes, JS, URL)?
+- Are nonces in place for AJAX and admin actions?
+- Are capabilities checked before privileged operations?

@@ -73,6 +73,11 @@ Read:
 - **Interactive frontend behavior**:
   - Prefer `viewScriptModule` for modern module-based view scripts where supported.
   - If you're working primarily on `data-wp-*` directives or stores, also use `wp-interactivity-api`.
+- Choose components and libraries now, before writing code.
+
+Read:
+- `references/block-creation-quality-standards.md` (Architecture and Component Choice sections)
+- `references/third-party-dependencies.md` (before suggesting any library that isn't part of WordPress)
 
 ### 4) Update `block.json` safely
 
@@ -157,9 +162,11 @@ Read:
 - Frontend output matches expectations (static: saved markup; dynamic: server output).
 - Assets load where expected (editor vs frontend).
 - Run the repo’s lint/build/tests that triage recommends.
-- Enforce block UX quality standards.
+- No third-party JavaScript library was added without the user's approval.
+- The block passes the Accessibility, UX, Performance and Security checks.
 
 Read: 
+- `references/third-party-dependencies.md`
 - `references/block-creation-quality-standards.md`
 
 ## Failure modes / debugging
