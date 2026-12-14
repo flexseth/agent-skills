@@ -28,7 +28,7 @@ References:
 - Block metadata: https://developer.wordpress.org/block-editor/reference-guides/block-api/block-metadata/
 - Block API versions: https://developer.wordpress.org/block-editor/reference-guides/block-api/block-api-versions/
 - Iframe migration guide: https://developer.wordpress.org/block-editor/reference-guides/block-api/block-api-versions/block-migration-for-iframe-editor-compatibility/
-- Block schema index: https://developer.wordpress.org/block-editor/reference-guides/block-api/block-metadata/
+- Block schema index: https://schemas.wp.org/trunk/block.json
 
 ## Modern asset fields to know
 
@@ -44,6 +44,3 @@ This is not a full schema; it’s a “what matters in practice” list:
 
 - Block metadata reference (block.json):
   - https://developer.wordpress.org/block-editor/reference-guides/block-api/block-metadata/
-- Block.json schema (editor tooling):
-  - https://schemas.wp.org/trunk/block.json
-
