@@ -69,7 +69,7 @@ Read:
 ### 3) Pick the right block model
 
 - **Static block** (markup saved into post content): implement `save()`; keep attributes serialization stable.
-- **Dynamic block** (server-rendered): use `render` in `block.json` (or `render_callback` in PHP) and keep `save()` minimal or `null`.
+- **Dynamic block** (server-rendered): use `render` in `block.json` (or `render_callback` in PHP) and keep `save()` minimal or `null`. Exception: if the block contains inner blocks, `save()` must return `<InnerBlocks.Content />`, or the nested content is lost on save (see `references/dynamic-rendering.md`).
 - **Interactive frontend behavior**:
   - Prefer `viewScriptModule` for modern module-based view scripts where supported.
   - If you're working primarily on `data-wp-*` directives or stores, also use `wp-interactivity-api`.
