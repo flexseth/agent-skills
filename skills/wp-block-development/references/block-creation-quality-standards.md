@@ -56,6 +56,9 @@ WCAG + WordPress Accessibility Handbook
 - Are controls grouped logically (e.g. `PanelBody` sections)?
 - Does the saved/rendered output match the editor preview?
 - When navigating the block via Tab, are the elements ordered correctly?
+- Does every user-facing string use a translation function with the block's text domain?
+- Does a new block with no content show a useful placeholder?
+- If the block fetches data, does it handle loading, empty and error states in the editor and on the frontend?
 
 #### Performance
 - Are imports minimal (no `import * from '@wordpress/components'`)?
