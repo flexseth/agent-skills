@@ -66,7 +66,8 @@ WCAG + WordPress Accessibility Handbook
 - Is caching addressed in `README.md` if relevant (WP Super Cache, transients for expensive renders)?
 
 #### Security
-- Are user inputs sanitized?
-- Does `render.php` escape every attribute for its context with `esc_html()`, `esc_attr()`, `esc_url()` or `wp_kses_post()`?
+- Does every REST route or AJAX handler sanitize its input (e.g. `sanitize_text_field()`, `absint()`, a REST `sanitize_callback`)? Request parameters are never safe. Are values that choose a field, post type, meta key or sort order, including block attributes used in `render.php`, checked against an allowlist (`in_array( $value, $allowed, true )` or a REST `enum`)?
+- Is every PHP output escaped where it is printed, for its context, with `esc_html()`, `esc_attr()`, `esc_url()` or `wp_kses_post()`, in `render.php`, a `render_callback` and any admin screen?
+- Does JavaScript keep attribute and API data out of HTML sinks (no `innerHTML`, `dangerouslySetInnerHTML` or `RawHTML`; use JSX or `textContent`), and is data passed from PHP to scripts with `wp_json_encode()` or `wp_interactivity_state()`, not string concatenation?
 - Are nonces in place for AJAX and admin actions?
-- Are capabilities checked before privileged operations?
+- Are capabilities checked before privileged operations? Sanitizing input and checking a nonce don't authorize the request. Does every REST route have a `permission_callback` that checks a capability (no `__return_true` on routes that change data), and does every AJAX handler call `current_user_can()`?
