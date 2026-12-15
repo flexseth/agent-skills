@@ -13,7 +13,7 @@ Given requirements, does the implementation fit:
 
 Lean into judgement when considering the specification, as it was provided by the user:
 
-- create beautiful and modern experiences, while considering technical ability
+- take spacing, color and typography from block `supports` and theme presets, with no hard-coded values
 - build for the requirements: with little or no scope - prefer simplicity - iterability and code readability
 
 Review and compare options for complexity, future proofing, and beauty:
@@ -51,11 +51,10 @@ WCAG + WordPress Accessibility Handbook
 - Are screen-reader announcements intentional, not noisy?
 
 #### UX
-- Does the editor experience feel native to WordPress?
-- Is information density appropriate, or is the inspector overcrowded?
-- Are controls grouped logically (e.g. `PanelBody` sections)?
+- Is every control a core component, unless the reason for a custom one is documented?
+- Are common settings visible first, with the rest grouped in labeled panels (e.g. `PanelBody`)?
 - Does the saved/rendered output match the editor preview?
-- When navigating the block via Tab, are the elements ordered correctly?
+- Can every control be reached with Tab, in visual order, with a visible focus style?
 - Does every user-facing string use a translation function with the block's text domain?
 - Does a new block with no content show a useful placeholder?
 - If the block fetches data, does it handle loading, empty and error states in the editor and on the frontend?
@@ -68,6 +67,6 @@ WCAG + WordPress Accessibility Handbook
 
 #### Security
 - Are user inputs sanitized?
-- Are outputs escaped in the right context (HTML, attributes, JS, URL)?
+- Does `render.php` escape every attribute for its context with `esc_html()`, `esc_attr()`, `esc_url()` or `wp_kses_post()`?
 - Are nonces in place for AJAX and admin actions?
 - Are capabilities checked before privileged operations?
