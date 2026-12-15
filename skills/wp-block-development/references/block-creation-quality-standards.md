@@ -15,14 +15,24 @@ Lean into judgement when considering the specification, as it was provided by th
 
 - create beautiful and modern experiences, while considering technical ability
 - build for the requirements: with little or no scope - prefer simplicity - iterability and code readability
-- with well-scoped PRD's - user is advanced - explore `experimental`, faster moving, edge APIs and interfaces
 
 Review and compare options for complexity, future proofing, and beauty:
 
-- choose the component at the right level of abstraction (e.g. `DataViews` over the "legacy" admin experience, `<ComboBoxControl>` over hand-rolled dropdown, `RangeControl` over numeric input where appropriate) 
+- choose the component at the right level of abstraction (e.g. `DataViews` over the "legacy" admin experience, `<ComboboxControl>` over hand-rolled dropdown, `RangeControl` over numeric input where appropriate) 
 - never use components marked for deprecation; find their successor
-- `experimental` dependability: age, commit histories, open issues, and roadmaps are factors
 - build for mobile: include touch interactions, gestures, easy navigation and overall usability
+
+#### Experimental APIs
+
+- Use stable APIs by default. A detailed spec is not approval to use an experimental one.
+- Use an `__experimental` key in `supports` only when no stable key works, and tell the user.
+- Ask the user before importing an `__experimental` or `__unstable` API. Name the API, why it is needed and the fallback.
+- In `save()`, let `useBlockProps.save()` apply styles to the wrapper where possible.
+- If styles must go on an inner element, use Core's `__experimentalGet*ClassesAndStyles` helpers when there is no stable version, and tell the user. Do not write a custom replacement.
+- Do not use any other experimental API in `save()` without the user's approval.
+- If the output of `save()` changes, add a `deprecated` version.
+- Do not use private or Gutenberg plugin-only APIs in distributed blocks.
+- Before asking for approval, weigh the API's age, commit history, open issues and roadmap.
 
 #### Extending Beyond WordPress Core
 

@@ -76,7 +76,7 @@ Read:
 - Choose components and libraries now, before writing code.
 
 Read:
-- `references/block-creation-quality-standards.md` (Architecture and Component Choice sections)
+- `references/block-creation-quality-standards.md` (Architecture, Component Choice and Experimental APIs sections)
 - `references/third-party-dependencies.md` (before suggesting any library that isn't part of WordPress)
 
 ### 4) Update `block.json` safely
@@ -114,6 +114,7 @@ Follow wrapper attribute best practices:
 Read:
 - `references/supports-and-wrappers.md`
 - `references/dynamic-rendering.md` (if dynamic)
+- `references/block-creation-quality-standards.md` (using Experimental APIs in `save()`)
 
 ### 7) Inner blocks (block composition)
 
