@@ -1,19 +1,17 @@
 # Third-Party JavaScript library policy
 
-Avoid at all cost the use of third-party libraries, unless explicitly specified or verified through fact-finding.
+Avoid third-party libraries.
 
-**Approval process:** when explicitly specified or determined to be necessary, suggest **only** vetted third party libraries. Do not implement before human vetting and approval of a third-party library.
+**Approval process:** do not install a third-party library until the user approves it. A library named in the request is not approval.
 
-A third-party library may go through the human review process following these steps:
+Before suggesting a library, complete these steps in order:
 
-1) The library is explicitly stated as a requirement
-2) The library is determined to be functionally necessary through rigorous discovery
-3) The library has been extensively vetted by the model and explicitly approved by a human-review gate
-4) The library is not flagged for any reasons below 
+1. Confirm that WordPress core packages can't meet the need.
+2. Compare the cost of a small custom implementation.
+3. Check the library's license (see **license** below), release history, security advisories and size. Advise against any library with several recent vulnerabilities.
+4. Present the findings and wait for the user's approval.
 
-- **unvetted:** complete the "vetting" process by searching the web for libraries by use case, verifing inbound links, well known contributors who are code owners of the library on GitHub, or popular packages by Fortune 500 companies. Search for recent vulnerability disclosures in each library before it may be approved, and strongly suggest against implementing any library with multiple recent vulnerability reportings.
-
-Vetting may be done by analyzing inbound links to the library and considering the source that linked to the library's trustworthiness. When third-party libraries are required, include justification, documentation, and verification of need (e.g. why can't we do this with Core.) Documentation should be provided in user-facing README files, source code, extensibility reference and user guides.
+When a library is approved, document why it was needed and why Core couldn't do it, in the README, the source code and any user guides.
 
 - **supported by Core:** it must be verified that the library's functionality _cannot be done_ with Core.
 
