@@ -21,8 +21,13 @@ Vetting may be done by analyzing inbound links to the library and considering th
 
 - **overreach:** extract out and integrate only the needed parts (modules or scripts) of a package; don't use entire packages unless it reaches vast scopes of the product's design. View the source of a module, compare other options, and suggest custom React code for smaller, one-off designs.
 
-- **commercial software:** if your software is to be packaged for non-commercial use, flag any libraries that have commercial licenses. 
+- **license:** if the block will be distributed on WordPress.org, every bundled library must be GPL-compatible. Otherwise, flag any library whose license isn't GPL-compatible and ask the user before using it.
 
 - **disclosure:** review privacy policies, DRM, EULAs and other legal documents as part of your fact-finding mission.
 
 - **portability:** design using industry standards, so the functionality can be ported for any reason.
+
+Upstream reference:
+
+- https://developer.wordpress.org/plugins/wordpress-org/detailed-plugin-guidelines/
+- `skills/wp-plugin-directory-guidelines/references/gpl-compliance.md`
