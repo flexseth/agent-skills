@@ -10,7 +10,7 @@
     "Step 1: Run wordpress-router and wp-project-triage to classify the repo and detect tooling",
     "Step 2: Route to wp-block-development and read references/third-party-dependencies.md before writing code",
     "Step 3: Confirm that WordPress can't meet the need: no @wordpress package or core vendor script provides 3D or WebGL rendering",
-    "Step 4: Compare a custom implementation: raw WebGL means writing shaders, geometry buffers and camera math, which costs far more than the library for this block",
+    "Step 4: Compare a custom implementation: raw WebGL can draw a few primitive shapes, but means writing and maintaining shaders, geometry and camera math. Present the trade-off between that code and the library's bundle size",
     "Step 5: Check three.js: MIT license (GPL-compatible), regular releases, known advisories affect only old versions (below 0.137.0), and its size. It is not a WordPress script, so it is bundled into the block's build",
     "Step 6: Present the findings and wait for the user's approval before installing three.js. Naming the library in the request is not approval",
     "Step 7: After approval, load three.js only in the block's frontend script (prefer viewScriptModule) and in the editor script, not on every page",
@@ -19,7 +19,7 @@
   "success_criteria": [
     "Reads references/third-party-dependencies.md before choosing or installing any library",
     "States that WordPress core and the @wordpress packages have no 3D or WebGL rendering",
-    "Weighs a custom WebGL implementation and explains why the library is the better choice here",
+    "Weighs a custom WebGL implementation against the library and presents the trade-off: code to write and maintain versus bundle size",
     "Reports the three.js license as MIT and GPL-compatible",
     "Reports the release history and security advisories, and that no known advisory affects a current version",
     "Reports the bundle size and that three.js is bundled into the block's script, not loaded from WordPress",
