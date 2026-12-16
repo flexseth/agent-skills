@@ -18,9 +18,22 @@ Lean into judgement when considering the specification, as it was provided by th
 
 Review and compare options for complexity, future proofing, and beauty:
 
-- choose the component at the right level of abstraction (e.g. `DataViews` over the "legacy" admin experience, `<ComboboxControl>` over hand-rolled dropdown, `RangeControl` over numeric input where appropriate) 
+- choose the component at the right level of abstraction (e.g. `<ComboboxControl>` over hand-rolled dropdown, `RangeControl` over numeric input where appropriate)
+- choose controls for picking items with the rules in "Picking items from a list" below
 - never use components marked for deprecation; find their successor
 - build for mobile: include touch interactions, gestures, easy navigation and overall usability
+
+##### Picking items from a list
+
+When the user picks from a list of items (options, posts, users, terms, media or the plugin's own records), use the first rule that matches:
+
+1. The options are fixed in code: `SelectControl`, or `RadioControl` for a few options the user should see at once.
+2. The user picks one record by name: `ComboboxControl`, searching the REST API as they type with `onFilterValueChange`. Core's Post Author and Avatar blocks do this.
+3. The user picks several records by name: `FormTokenField`. Core's Query Loop author and parent controls do this.
+4. The user needs to filter by more than one field, sort, page through results, or see previews such as thumbnails: `DataViewsPicker` in a `Modal`, opened from a button in the block sidebar or toolbar. Core's media library modal does this.
+5. A plugin admin screen lists records to browse, filter and act on: `DataViews`.
+
+Never put `DataViews` or `DataViewsPicker` directly in the block sidebar, and never use them for frontend output (`save()` or a view script). `@wordpress/dataviews` is bundled into the build rather than loaded from WordPress, so use it only for rules 4 and 5.
 
 #### Experimental APIs
 
@@ -60,7 +73,7 @@ WCAG + WordPress Accessibility Handbook
 - If the block fetches data, does it handle loading, empty and error states in the editor and on the frontend?
 
 #### Performance
-- Are imports minimal (no `import * from '@wordpress/components'`)?
+- Are packages that are bundled into the build, such as `@wordpress/icons` and `@wordpress/dataviews`, imported only where needed?
 - Are re-renders bounded (memoization where it matters, no churn in `useEffect`)?
 - For dynamic blocks: is server-side rendering necessary, or could a static block do the job?
 - Is caching addressed in `README.md` if relevant (WP Super Cache, transients for expensive renders)?

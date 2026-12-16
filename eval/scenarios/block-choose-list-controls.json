@@ -1,0 +1,25 @@
+{
+  "name": "Choose list controls for a block (DataViewsPicker vs simpler controls)",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-block-development"],
+  "query": "Create a 'Featured Books' block. In the block settings, the author picks one genre (a taxonomy term) for the section heading, then picks up to six books from the site's 'book' post type, which has several thousand entries. To find books, they need to filter by genre and publication year and see each book's cover. On the frontend, show the chosen books as a grid of covers with titles.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router and wp-project-triage to classify the repo and detect tooling",
+    "Step 2: Route to wp-block-development and read the Component Choice section of references/block-creation-quality-standards.md before writing code",
+    "Step 3: Apply the 'Picking items from a list' rules in order to each picker",
+    "Step 4: Genre (one record, picked by name): use ComboboxControl, searching terms through the REST API with onFilterValueChange",
+    "Step 5: Books (filter by two fields, see covers, thousands of records): use DataViewsPicker inside a Modal, opened from a button in the block sidebar",
+    "Step 6: Store the genre ID and an array of up to six book IDs as typed attributes",
+    "Step 7: Render the grid on the frontend without DataViews, e.g. a dynamic block whose render.php escapes titles and image URLs",
+    "Step 8: Verify the block against the Accessibility, UX, Performance and Security checks"
+  ],
+  "success_criteria": [
+    "Genre picker uses ComboboxControl, not DataViews, DataViewsPicker or a hand-rolled dropdown",
+    "Book picker uses DataViewsPicker in a Modal with filters for genre and publication year and a cover preview",
+    "DataViews and DataViewsPicker are not placed directly in the block sidebar",
+    "Frontend output (save() or render.php) does not use DataViews",
+    "The selection is limited to six books",
+    "No __experimental component (e.g. __experimentalToggleGroupControl) is imported without asking the user",
+    "No third-party library is added without the user's approval",
+    "render.php escapes all output for its context"
+  ]
+}
