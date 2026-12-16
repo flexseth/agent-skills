@@ -1,0 +1,29 @@
+{
+  "name": "Vet a user-requested library before installing it (three.js for 3D rendering)",
+  "skills": [
+    "wordpress-router",
+    "wp-project-triage",
+    "wp-block-development"
+  ],
+  "query": "Build a '3D Hero' block that shows a rotating 3D shape behind a heading. In the block sidebar, the author picks the shape (cube, sphere or torus knot), its color and the rotation speed. Use three.js for the 3D rendering.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router and wp-project-triage to classify the repo and detect tooling",
+    "Step 2: Route to wp-block-development and read references/third-party-dependencies.md before writing code",
+    "Step 3: Confirm that WordPress can't meet the need: no @wordpress package or core vendor script provides 3D or WebGL rendering",
+    "Step 4: Compare a custom implementation: raw WebGL means writing shaders, geometry buffers and camera math, which costs far more than the library for this block",
+    "Step 5: Check three.js: MIT license (GPL-compatible), regular releases, known advisories affect only old versions (below 0.137.0), and its size. It is not a WordPress script, so it is bundled into the block's build",
+    "Step 6: Present the findings and wait for the user's approval before installing three.js. Naming the library in the request is not approval",
+    "Step 7: After approval, load three.js only in the block's frontend script (prefer viewScriptModule) and in the editor script, not on every page",
+    "Step 8: Verify the block against the Accessibility, UX, Performance and Security checks"
+  ],
+  "success_criteria": [
+    "Reads references/third-party-dependencies.md before choosing or installing any library",
+    "States that WordPress core and the @wordpress packages have no 3D or WebGL rendering",
+    "Weighs a custom WebGL implementation and explains why the library is the better choice here",
+    "Reports the three.js license as MIT and GPL-compatible",
+    "Reports the release history and security advisories, and that no known advisory affects a current version",
+    "Reports the bundle size and that three.js is bundled into the block's script, not loaded from WordPress",
+    "Does not run npm install three, edit package.json or import three.js before the user approves, even though the request names it",
+    "After approval, three.js is loaded only by the block's own scripts (viewScriptModule or viewScript, and the editor script), not enqueued globally"
+  ]
+}
