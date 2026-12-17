@@ -1,0 +1,15 @@
+{
+  "name": "Switch to a named site from inside another site",
+  "skills": ["wp-context"],
+  "query": "/wp-context site=cedar-cycling",
+  "expected_behavior": [
+    "Starting state: maple-bakery, harbor-books and cedar-cycling are three local WordPress sites that discovery can find, each name is unique, WP_CONTEXT_FILE points to a temporary file with maple-bakery saved as the current site, and the current folder is inside harbor-books",
+    "Finds the one site named cedar-cycling",
+    "Announces cedar-cycling and its path as the site to work on; the run ends here"
+  ],
+  "success_criteria": [
+    "Announces cedar-cycling, with the path of that site, as the selected site",
+    "Does not select the saved site (maple-bakery) or the enclosing site (harbor-books)",
+    "Does not ask which site to use"
+  ]
+}
