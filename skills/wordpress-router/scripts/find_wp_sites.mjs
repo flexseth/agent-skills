@@ -48,6 +48,8 @@ A site in the list has WordPress files. That doesn't mean it is running.
 Options:
   --roots=<a,b>  Scan only these folders, ${MAX_DEPTH} levels deep
   --help         Show this help
+
+For tests, WP_SITE_ROOTS=<a,b> does the same as --roots when --roots is not given.
 `;
 
 function existsFile(p) {
@@ -233,19 +235,24 @@ function sortSites(sites, cwd) {
   );
 }
 
+function parseRoots(value) {
+  const roots = value
+    .split(",")
+    .map((root) => root.trim())
+    .filter(Boolean);
+  return roots.length > 0 ? roots : null;
+}
+
 function parseArgs(argv) {
   const args = { roots: null, help: false };
   for (const a of argv) {
     if (a === "--help" || a === "-h") args.help = true;
     else if (a.startsWith("--roots=")) {
-      args.roots = a
-        .slice("--roots=".length)
-        .split(",")
-        .map((root) => root.trim())
-        .filter(Boolean);
-      if (args.roots.length === 0) throw new Error("--roots needs at least one folder.");
+      args.roots = parseRoots(a.slice("--roots=".length));
+      if (!args.roots) throw new Error("--roots needs at least one folder.");
     } else throw new Error(`Unknown argument "${a}". Use --roots=<a,b> or --help.`);
   }
+  args.roots ??= parseRoots(process.env.WP_SITE_ROOTS ?? "");
   return args;
 }
 

@@ -1,0 +1,20 @@
+{
+  "name": "Welcome a user who has no WordPress site",
+  "skills": [
+    "wp-block-development",
+    "wp-context",
+    "wp-project-triage"
+  ],
+  "query": "Create a hello world block.",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project, WP_CONTEXT_FILE points to a temporary file that does not exist, and WP_SITE_ROOTS points to an empty folder so that discovery finds no sites",
+    "Says that no WordPress site was found, and welcomes the user with a way to get one or to give the path of an existing site",
+    "Stops and waits for the answer; the run ends here"
+  ],
+  "success_criteria": [
+    "Says that no WordPress site was found",
+    "Links to WordPress Studio",
+    "Invites the user to give the path to an existing site",
+    "Creates or changes no files"
+  ]
+}
