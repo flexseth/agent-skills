@@ -4,6 +4,7 @@ This repo currently includes:
 
 - `wordpress-router`
 - `wp-project-triage`
+- `wp-context`
 - `wp-block-development`
 - `wp-block-themes`
 - `wp-plugin-development`

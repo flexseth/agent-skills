@@ -22,6 +22,7 @@ Agent Skills solve this by giving AI assistants **expert-level WordPress knowled
 |-------|-----------------|
 | **wordpress-router** | Classifies WordPress repos and routes to the right workflow |
 | **wp-project-triage** | Detects project type, tooling, and versions automatically |
+| **wp-context** | Finds local WordPress sites, asks which one to use, and remembers the choice |
 | **wp-block-development** | Gutenberg blocks: `block.json`, attributes, rendering, deprecations |
 | **wp-block-themes** | Block themes: `theme.json`, templates, patterns, style variations |
 | **wp-plugin-development** | Plugin architecture, hooks, settings API, security |

@@ -6,13 +6,14 @@ This is a lightweight routing guide. It assumes you can run `wp-project-triage` 
 
 Use `triage.project.kind` and the strongest signals:
 
-- `wp-core` → treat as WordPress core checkout work (core patches, PHPUnit, build tools).
-- `wp-site` → treat as a full site repo (wp-content present; changes might be theme + plugins).
+- `wp-core` → a WordPress core development checkout (core patches, PHPUnit, build tools). A normal site is never `wp-core`.
+- `wp-site` → a full site. Choose the target before changing code: `wpContent` lists the plugins and themes, and `recommendations.blocks` says who owns blocks and where a new block goes. Never edit `wp-includes/` or `wp-admin/`.
 - `wp-block-theme` → theme.json/templates/patterns workflows.
 - `wp-theme` → classic theme workflows (templates PHP, `functions.php`, `style.css`).
 - `wp-block-plugin` → Gutenberg block development in a plugin (block.json, build pipeline).
 - `wp-plugin` / `wp-mu-plugin` → plugin workflows (hooks, admin, settings, cron, REST, security).
 - `gutenberg` → Gutenberg monorepo workflows (packages, tooling, docs).
+- `unknown`, or `signals.isAgentSkillsLibrary` is true → no project here. For work that needs a site, route to `wp-context` before writing anything.
 
 If multiple kinds match, prefer the most specific:
 `gutenberg` > `wp-core` > `wp-site` > `wp-block-theme` > `wp-block-plugin` > `wp-theme` > `wp-plugin`.
@@ -21,6 +22,8 @@ If multiple kinds match, prefer the most specific:
 
 Route by intent even if repo kind is broad (like `wp-site`):
 
+- **Choose, switch, show or clear the site to work on**
+  - Route → `wp-context`, then return here with the root it selected if there is a task.
 - **Interactivity API / data-wp-* directives / @wordpress/interactivity / viewScriptModule**
   - Route → `wp-interactivity-api`.
 - **Design, implement, or review an ability’s schemas, CRUD behavior, or permissions**

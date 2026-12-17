@@ -29,7 +29,7 @@ Any other text is the task to do once a root is selected.
 
 ## Procedure
 
-Script paths are relative to this skill's folder. Keep the user's current folder as the working directory and call each script by its full path, because discovery starts from the working directory. Only the triage command in step 4 runs from another folder. Quote paths and names.
+Script paths are relative to this skill's folder. Keep the user's current folder as the working directory and call each script by its full path, because discovery starts from the working directory. Quote paths and names.
 
 For `show` or `clear`, run `node scripts/wp_context.mjs show` or `node scripts/wp_context.mjs clear`, report `current` and any `notes`, and stop.
 
@@ -43,14 +43,14 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
    - Offer up to four sites with name, environment and path, then **Show all sites** if there are more, and **Enter a path**.
    - If no sites were found, show the welcome below instead.
    - Treat the answer as an explicit choice.
-4. **Check, then save.** Before any project write, run triage from inside the selected root, because a triage version without `--root` support inspects its working directory: `cd <path> && node <this skill's full path>/../wp-project-triage/scripts/detect_wp_project.mjs --root=<path>`.
-   - Compare `signals.paths.repoRoot` in the output with the selected root, resolving symlinks. If they still differ, triage inspected another folder. Tell the user it could not inspect the selected site, do not save the selection, do not write to the project, and stop.
-   - If `project.kind` includes `wp-site`, the root is a normal site, even when `project.primary` is `wp-core`. Don't reject it or treat it as a WordPress core checkout.
-   - If `project.primary` is `unknown`, or the root doesn't suit the requested work, say so. For the saved site, go to step 3 and offer the list. Otherwise, ask for a different path and wait.
+4. **Check, then save.** Before any project write, run `node ../wp-project-triage/scripts/detect_wp_project.mjs --root=<path>`.
+   - Compare `signals.paths.repoRoot` in the output with the selected root, resolving symlinks. If they differ, triage inspected another folder. Tell the user it could not inspect the selected site, do not save the selection, do not write to the project, and stop.
+   - If a note says the WordPress core files have no `wp-content` folder, the root is still a site. Save it as below, and ask where its content folder is before writing anything.
+   - Otherwise, if `project.primary` is `unknown`, or the root doesn't suit the requested work, say so. For the saved site, go to step 3 and offer the list. If not, ask for a different path and wait.
    - If the user chose this root in step 1 or 3, save it: `node scripts/wp_context.mjs set --path=<path> --site=<name> --environment=<environment> --inferred-from=<flag|prompt-user>`. Use `flag` when the request named the site or path, and `prompt-user` when the user answered your question. Do not save a root that came from step 2.
      - Take the name and environment from the matching `sites` entry. For a path not listed there, use the folder name and the first environment that fits: `wp-env` if the folder has a `.wp-env.json`, the environment of the listed site that contains the folder, or `web-root`.
      - After saving, tell the user: "To change sites later, use `/wp-context site=<name>`."
-   - If there is a task, continue with the matching domain skill and pass it the same `--root=<path>`.
+   - If there is a task, continue with the matching domain skill and pass it the same `--root=<path>`. This triage result still counts there, so don't run it again.
 
 Welcome, when no sites were found:
 

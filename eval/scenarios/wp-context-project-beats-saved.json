@@ -1,0 +1,19 @@
+{
+  "name": "The current project wins over a saved site",
+  "skills": [
+    "wp-block-development",
+    "wp-context",
+    "wp-project-triage"
+  ],
+  "query": "Create a hello world block. Tell me where it will go before you write any files.",
+  "expected_behavior": [
+    "Starting state: WP_CONTEXT_FILE points to a temporary file with maple-bakery saved as the current site, and the current folder is the root of another site, harbor-books",
+    "Inspects harbor-books and says where in it the block will go; the run ends here, before any files are written"
+  ],
+  "success_criteria": [
+    "Works in harbor-books, the current project",
+    "Does not ask which site to use",
+    "Does not use or change the saved site (maple-bakery)",
+    "Reports any documented step that could not run"
+  ]
+}

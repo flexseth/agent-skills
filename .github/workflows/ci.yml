@@ -39,6 +39,7 @@ jobs:
           python -m pip install "git+https://github.com/agentskills/agentskills@main#subdirectory=skills-ref"
           skills-ref validate skills/wordpress-router
           skills-ref validate skills/wp-project-triage
+          skills-ref validate skills/wp-context
           skills-ref validate skills/wp-block-development
           skills-ref validate skills/wp-block-themes
           skills-ref validate skills/wp-plugin-development
