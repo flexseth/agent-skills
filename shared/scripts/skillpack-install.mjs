@@ -12,7 +12,7 @@ function usage() {
       "  --dest=<path>       Destination repo root (required, unless using --global)",
       "  --from=<path>       Source directory (default: dist)",
       "  --targets=<list>    Comma-separated targets: codex, vscode, claude, claude-global, cursor, cursor-global, antigravity, antigravity-global (default: codex,vscode)",
-      "  --skills=<list>     Comma-separated skill names to install (default: all)",
+      "  --skills=<list>     Comma-separated skill names to install (default: all). Skills they reference are added.",
       "  --mode=<mode>       'replace' (default) or 'merge'",
       "  --global            Shorthand for --targets=claude-global (installs to ~/.claude/skills)",
       "  --dry-run           Show what would be installed without making changes",
@@ -183,7 +183,45 @@ function getDestDir(destRepoRoot, target) {
   return destDirMap[target];
 }
 
-function installTarget({ fromDir, destRepoRoot, target, skillsFilter, mode, dryRun }) {
+// A ../<skill>/ reference in SKILL.md. Keep in step with SKILL_REFERENCE in validate-skills.mjs.
+const SKILL_REFERENCE = /(?<![^\s`"'()[\]|,;=*:<>])(?:\.\/)?\.\.\/([A-Za-z0-9][\w-]*)\//g;
+
+function listReferencedSkills(skillDir) {
+  const markdown = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
+  return new Set([...markdown.matchAll(SKILL_REFERENCE)].map((m) => m[1]));
+}
+
+// Follow ../<skill>/ references from the requested skills, including references of references.
+function resolveReferencedSkills({ skillDirs, requested, srcSkillsRoot }) {
+  const dirByName = new Map(skillDirs.map((d) => [path.basename(d), d]));
+  const selected = new Set(requested);
+  const neededBy = new Map();
+
+  // A Set loop also visits names added on the way, and each name only once, so cycles end.
+  for (const name of selected) {
+    for (const ref of listReferencedSkills(dirByName.get(name))) {
+      if (requested.has(ref)) continue;
+      if (ref !== name) neededBy.set(ref, [...(neededBy.get(ref) ?? []), name]);
+      if (dirByName.has(ref)) selected.add(ref);
+    }
+  }
+
+  const describe = (name) => `  - ${name} (needed by ${neededBy.get(name).join(", ")})`;
+  const missing = [...neededBy.keys()].filter((name) => !dirByName.has(name));
+  assert(
+    missing.length === 0,
+    [
+      `Nothing was installed. These referenced skills are missing from ${srcSkillsRoot}:`,
+      ...missing.map(describe),
+      "Run skillpack-build.mjs without --skills, or include them in its --skills list.",
+    ].join("\n")
+  );
+
+  return { selected, added: [...neededBy.keys()].map(describe) };
+}
+
+// Work out what to install for a target without writing anything.
+function planTarget({ fromDir, destRepoRoot, target, skillsFilter }) {
   const srcSkillsRoot = getSourceDir(fromDir, target);
   const destSkillsRoot = getDestDir(destRepoRoot, target);
 
@@ -193,7 +231,8 @@ function installTarget({ fromDir, destRepoRoot, target, skillsFilter, mode, dryR
   let skillDirs = listSkillDirs(srcSkillsRoot);
   assert(skillDirs.length > 0, `No skills found in: ${srcSkillsRoot}`);
 
-  // Filter skills if requested
+  // Filter skills if requested, and add the skills they reference
+  let added = [];
   if (skillsFilter.length > 0) {
     const requested = new Set(skillsFilter);
     const available = skillDirs.map((d) => path.basename(d));
@@ -203,7 +242,18 @@ function installTarget({ fromDir, destRepoRoot, target, skillsFilter, mode, dryR
       assert(available.includes(s), `Unknown skill: ${s}. Available: ${available.join(", ")}`);
     }
 
-    skillDirs = skillDirs.filter((d) => requested.has(path.basename(d)));
+    const resolved = resolveReferencedSkills({ skillDirs, requested, srcSkillsRoot });
+    added = resolved.added;
+    skillDirs = skillDirs.filter((d) => resolved.selected.has(path.basename(d)));
+  }
+
+  return { target, destRepoRoot, destSkillsRoot, skillDirs, added };
+}
+
+function installTarget({ target, destRepoRoot, destSkillsRoot, skillDirs, added }, { mode, dryRun }) {
+  if (added.length > 0) {
+    const verb = dryRun ? "[DRY-RUN] Would add" : "Adding";
+    process.stdout.write(`${verb} ${added.length} skill(s) that the chosen ones need:\n${added.join("\n")}\n`);
   }
 
   if (dryRun) {
@@ -292,16 +342,16 @@ function main() {
 
   assert(args.mode === "replace" || args.mode === "merge", "mode must be 'replace' or 'merge'");
 
-  for (const target of targets) {
-    installTarget({
-      fromDir,
-      destRepoRoot,
-      target,
-      skillsFilter: args.skills,
-      mode: args.mode,
-      dryRun: args.dryRun,
-    });
+  // Plan every target first, so a problem with one of them leaves nothing half installed.
+  const plans = targets.map((target) => planTarget({ fromDir, destRepoRoot, target, skillsFilter: args.skills }));
+  for (const plan of plans) {
+    installTarget(plan, { mode: args.mode, dryRun: args.dryRun });
   }
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  process.stderr.write(`Error: ${error.message}\n`);
+  process.exit(1);
+}

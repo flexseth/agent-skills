@@ -28,8 +28,8 @@ Use this skill when you need to:
 
 ### 0) Triage and locate REST usage
 
-1. Run triage:
-   - `node skills/wp-project-triage/scripts/detect_wp_project.mjs`
+1. Run triage (the script path is relative to this skill's folder):
+   - `node ../wp-project-triage/scripts/detect_wp_project.mjs --root=<project root>`
 2. Search for existing REST usage:
    - `register_rest_route`
    - `WP_REST_Controller`

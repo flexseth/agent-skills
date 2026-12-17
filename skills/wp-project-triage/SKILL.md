@@ -12,14 +12,14 @@ Use this skill to quickly understand what kind of WordPress repo you’re in and
 
 ## Inputs required
 
-- Repo root (current working directory).
+- Project root: the current folder, or another folder passed as `--root=<path>`.
 
 ## Procedure
 
 1. Run the detector (prints JSON to stdout):
-   - `node skills/wp-project-triage/scripts/detect_wp_project.mjs`
+   - `node scripts/detect_wp_project.mjs --root=<project root>` (the script path is relative to this skill's folder)
 2. If you need the exact output contract, read:
-   - `skills/wp-project-triage/references/triage.schema.json`
+   - `references/triage.schema.json`
 3. Use the report to select workflow guardrails:
    - project kind(s)
    - PHP/Node tooling present
@@ -34,5 +34,5 @@ Use this skill to quickly understand what kind of WordPress repo you’re in and
 
 ## Failure modes / debugging
 
-- If it reports `unknown`, check whether the repo root is correct.
+- If it reports `unknown`, check whether `--root` is the project root.
 - If scanning is slow, add/extend ignore directories in the script.

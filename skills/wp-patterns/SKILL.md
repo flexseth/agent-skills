@@ -37,10 +37,10 @@ compatibility: "Targets WordPress 7.0+ (PHP 7.4.0+). Filesystem-based agent with
 
 ### 0) Triage and locate the pattern target
 
-1. Run triage when working in a repository:
-   - `node skills/wp-project-triage/scripts/detect_wp_project.mjs`
+1. Run triage when working in a repository (script paths are relative to this skill's folder):
+   - `node ../wp-project-triage/scripts/detect_wp_project.mjs --root=<project root>`
 2. For block themes, locate the target theme root:
-   - `node skills/wp-block-themes/scripts/detect_block_themes.mjs`
+   - `node ../wp-block-themes/scripts/detect_block_themes.mjs --root=<project root>`
 3. Confirm the pattern belongs in a theme `patterns/` directory or needs manual plugin registration.
 4. If multiple themes/plugins exist, scope all changes to the requested target.
 

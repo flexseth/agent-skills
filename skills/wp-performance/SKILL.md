@@ -40,9 +40,9 @@ Read:
 
 ### 1) Generate a backend-only performance report (deterministic)
 
-Run:
+Run (the script path is relative to this skill's folder):
 
-- `node skills/wp-performance/scripts/perf_inspect.mjs --path=<path> [--url=<url>]`
+- `node scripts/perf_inspect.mjs --root=<project root> [--url=<url>]`
 
 This detects:
 

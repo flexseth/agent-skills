@@ -27,10 +27,10 @@ Use this skill for plugin work such as:
 
 ### 0) Triage and locate plugin entrypoints
 
-1. Run triage:
-   - `node skills/wp-project-triage/scripts/detect_wp_project.mjs`
+1. Run triage (script paths are relative to this skill's folder):
+   - `node ../wp-project-triage/scripts/detect_wp_project.mjs --root=<project root>`
 2. Detect plugin headers (deterministic scan):
-   - `node skills/wp-plugin-development/scripts/detect_plugins.mjs`
+   - `node scripts/detect_plugins.mjs --root=<project root>`
 
 If this is a full site repo, pick the specific plugin under `wp-content/plugins/` or `mu-plugins/` before changing code.
 
