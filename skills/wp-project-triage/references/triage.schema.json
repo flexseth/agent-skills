@@ -3,7 +3,7 @@
   "$id": "https://agentskills.local/wp-project-triage/triage.schema.json",
   "title": "WP Project Triage Report",
   "type": "object",
-  "required": ["tool", "project", "signals", "tooling"],
+  "required": ["tool", "project", "signals", "wpContent", "tooling"],
   "properties": {
     "tool": {
       "type": "object",
@@ -48,22 +48,139 @@
           "type": "object",
           "properties": {
             "repoRoot": { "type": "string" },
-            "wpContent": { "type": "string" },
-            "pluginsDir": { "type": "string" },
-            "themesDir": { "type": "string" }
+            "wpContent": { "type": ["string", "null"] },
+            "pluginsDir": { "type": ["string", "null"] },
+            "themesDir": { "type": ["string", "null"] },
+            "muPluginsDir": { "type": ["string", "null"] }
           },
           "additionalProperties": true
-        }
-        ,
+        },
+        "isWpCoreCheckout": { "type": "boolean" },
+        "isGutenbergRepo": { "type": "boolean" },
+        "isAgentSkillsLibrary": { "type": "boolean" },
+        "isStudioSite": { "type": "boolean" },
+        "wpCliCommand": { "type": "string", "enum": ["wp", "studio wp"] },
+        "hasWpContentDir": { "type": "boolean" },
+        "hasPluginsDir": { "type": "boolean" },
+        "hasThemesDir": { "type": "boolean" },
+        "hasMuPluginsDir": { "type": "boolean" },
+        "detectedPluginName": { "type": ["string", "null"] },
+        "detectedThemeName": { "type": ["string", "null"] },
+        "isBlockPlugin": { "type": "boolean" },
+        "isBlockTheme": { "type": "boolean" },
         "usesInteractivityApi": { "type": "boolean" },
         "usesAbilitiesApi": { "type": "boolean" },
         "usesInnerBlocks": { "type": "boolean" },
         "usesWpCli": { "type": "boolean" },
-        "performanceHints": { "type": "object", "additionalProperties": true },
-        "interactivityHints": { "type": "object", "additionalProperties": true },
-        "abilitiesHints": { "type": "object", "additionalProperties": true },
-        "innerBlocksHints": { "type": "object", "additionalProperties": true },
-        "wpCliHints": { "type": "object", "additionalProperties": true }
+        "performanceHints": {
+          "type": "object",
+          "properties": {
+            "wpConfig": { "type": ["string", "null"] },
+            "constants": { "type": "object", "additionalProperties": { "type": "boolean" } },
+            "dropins": {
+              "type": "object",
+              "properties": {
+                "objectCache": { "type": "boolean" },
+                "advancedCache": { "type": "boolean" },
+                "db": { "type": "boolean" },
+                "sunrise": { "type": "boolean" }
+              },
+              "additionalProperties": true
+            },
+            "plugins": {
+              "type": "object",
+              "properties": {
+                "queryMonitor": { "type": "boolean" },
+                "performanceLab": { "type": "boolean" }
+              },
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": true
+        },
+        "interactivityHints": {
+          "type": "object",
+          "properties": {
+            "packageJson": { "type": "boolean" },
+            "matches": { "type": "object", "additionalProperties": { "type": "string" } },
+            "scanTruncated": { "type": "boolean" }
+          },
+          "additionalProperties": true
+        },
+        "abilitiesHints": {
+          "type": "object",
+          "properties": {
+            "packageJson": { "type": "boolean" },
+            "matches": { "type": "object", "additionalProperties": { "type": "string" } },
+            "scanTruncated": { "type": "boolean" }
+          },
+          "additionalProperties": true
+        },
+        "innerBlocksHints": {
+          "type": "object",
+          "properties": {
+            "matches": { "type": "object", "additionalProperties": { "type": "string" } },
+            "scanTruncated": { "type": "boolean" }
+          },
+          "additionalProperties": true
+        },
+        "wpCliHints": {
+          "type": "object",
+          "properties": {
+            "configFiles": { "type": "array", "items": { "type": "string" } },
+            "configScanTruncated": { "type": "boolean" },
+            "composerJson": { "type": "boolean" },
+            "matches": { "type": "object", "additionalProperties": { "type": "string" } },
+            "scanTruncated": { "type": "boolean" }
+          },
+          "additionalProperties": true
+        },
+        "blockJsonFiles": { "type": "array", "items": { "type": "string" } },
+        "themeJsonFiles": { "type": "array", "items": { "type": "string" } },
+        "scanTruncated": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "wpContent": {
+      "description": "The plugins and themes in wp-content, or null when there is no wp-content folder.",
+      "type": ["object", "null"],
+      "required": ["plugins", "themes", "activeTheme"],
+      "properties": {
+        "plugins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["slug", "name", "blockCount", "hasPackageJson", "hasBuildScript"],
+            "properties": {
+              "slug": { "type": "string" },
+              "name": { "type": "string" },
+              "blockCount": { "type": "integer", "minimum": 0 },
+              "hasPackageJson": { "type": "boolean" },
+              "hasBuildScript": { "type": "boolean" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "themes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["slug", "name", "blockCount", "hasThemeJson", "hasPackageJson", "hasBuildScript"],
+            "properties": {
+              "slug": { "type": "string" },
+              "name": { "type": "string" },
+              "blockCount": { "type": "integer", "minimum": 0 },
+              "hasThemeJson": { "type": "boolean" },
+              "hasPackageJson": { "type": "boolean" },
+              "hasBuildScript": { "type": "boolean" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "activeTheme": {
+          "description": "Theme slug, or null when WP-CLI could not tell.",
+          "type": ["string", "null"]
+        }
       },
       "additionalProperties": true
     },
@@ -134,7 +251,32 @@
       "type": "object",
       "properties": {
         "commands": { "type": "array", "items": { "type": "string" } },
-        "notes": { "type": "array", "items": { "type": "string" } }
+        "notes": { "type": "array", "items": { "type": "string" } },
+        "blocks": {
+          "description": "Where block work belongs on a site, or null for any other project.",
+          "type": ["object", "null"],
+          "required": ["owners", "defaultTarget"],
+          "properties": {
+            "owners": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["type", "slug", "blockCount"],
+                "properties": {
+                  "type": { "type": "string", "enum": ["plugin", "theme"] },
+                  "slug": { "type": "string" },
+                  "blockCount": { "type": "integer", "minimum": 1 }
+                },
+                "additionalProperties": true
+              }
+            },
+            "defaultTarget": {
+              "description": "Folder for a new block that no plugin or theme owns, relative to the project root.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": true
+        }
       },
       "additionalProperties": true
     }
