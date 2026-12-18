@@ -1,0 +1,155 @@
+// Tests for skills/wp-context/scripts/wp_context.mjs, one case per Copilot finding on PR #12.
+// Each case runs the real script with HOME and WP_CONTEXT_FILE in a new temporary folder.
+// Run with: node --test shared/scripts/test-wp-context.mjs
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../skills/wp-context/scripts/wp_context.mjs");
+const temps = [];
+after(() => {
+  for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// A temporary home with a state file that doesn't exist yet, in a folder that doesn't exist yet.
+function sandbox() {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wp-context-test-")));
+  temps.push(home);
+  const env = { ...process.env, HOME: home, WP_CONTEXT_FILE: path.join(home, "state", "contexts.json") };
+  delete env.CLAUDE_CODE_SESSION_ID;
+  delete env.CODEX_THREAD_ID;
+  return { home, file: env.WP_CONTEXT_FILE, env };
+}
+
+function run(box, ...args) {
+  const result = spawnSync(process.execPath, [SCRIPT, ...args], { env: box.env, encoding: "utf8", cwd: box.home });
+  return { status: result.status, stderr: result.stderr, json: result.status === 0 ? JSON.parse(result.stdout) : null };
+}
+
+function makeSite(box, name) {
+  const folder = path.join(box.home, "sites", name);
+  fs.mkdirSync(path.join(folder, "wp-content", "plugins"), { recursive: true });
+  return folder;
+}
+
+function select(box, name) {
+  const result = run(box, "set", "--path=" + makeSite(box, name), "--site=" + name, "--environment=web-root", "--inferred-from=flag");
+  assert.equal(result.status, 0, result.stderr);
+  return result.json.current.id;
+}
+
+const mode = (p) => fs.statSync(p).mode & 0o777;
+
+test("finding 2: the state file is 0600 and its folder 0700", () => {
+  const box = sandbox();
+  select(box, "alpha");
+  assert.equal(mode(box.file), 0o600);
+  assert.equal(mode(path.dirname(box.file)), 0o700);
+});
+
+// The script names its temp file after its process id. A shell that execs node keeps its own id,
+// so the file planted at <file>.$$.tmp is the one the script will use.
+function runWithPlanted(box, plant, ...args) {
+  const command = "umask 022; " + plant + '; exec "$0" "$@"';
+  return spawnSync("sh", ["-c", command, process.execPath, SCRIPT, ...args], { env: box.env, encoding: "utf8", cwd: box.home });
+}
+
+test("finding 2: a leftover temp file doesn't loosen permissions", () => {
+  const box = sandbox();
+  const site = makeSite(box, "alpha");
+  fs.mkdirSync(path.dirname(box.file), { mode: 0o700 });
+  const result = runWithPlanted(box, 'echo old > "$WP_CONTEXT_FILE.$$.tmp"; chmod 644 "$WP_CONTEXT_FILE.$$.tmp"',
+    "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(mode(box.file), 0o600);
+});
+
+test("finding 2: a symlinked temp file isn't written through", () => {
+  const box = sandbox();
+  const site = makeSite(box, "alpha");
+  const target = path.join(box.home, "target.txt");
+  fs.writeFileSync(target, "untouched\n");
+  fs.mkdirSync(path.dirname(box.file), { mode: 0o700 });
+  const result = runWithPlanted(box, 'ln -s "$HOME/target.txt" "$WP_CONTEXT_FILE.$$.tmp"',
+    "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(target, "utf8"), "untouched\n");
+  assert.ok(fs.lstatSync(box.file).isFile());
+  assert.equal(mode(box.file), 0o600);
+});
+
+test("format: a file with another version, or none, is refused and left unchanged", () => {
+  for (const contents of ['{"version":2,"current":null,"contexts":[],"history":[],"waypoints":[]}\n', '{"site":{"path":"/tmp"}}\n']) {
+    const box = sandbox();
+    const site = makeSite(box, "alpha");
+    fs.mkdirSync(path.dirname(box.file), { mode: 0o700 });
+    fs.writeFileSync(box.file, contents);
+    const shown = run(box, "show");
+    assert.equal(shown.status, 0, shown.stderr);
+    assert.match(shown.json.notes.join(" "), /reads only version 1/);
+    const set = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag");
+    assert.equal(set.status, 1);
+    assert.match(set.stderr, /left unchanged/);
+    assert.equal(fs.readFileSync(box.file, "utf8"), contents);
+  }
+});
+
+test("finding 8: save --context puts the waypoint on that context, not the current one", () => {
+  const box = sandbox();
+  const a = select(box, "alpha");
+  const b = select(box, "beta");
+  assert.notEqual(a, b);
+  const saved = run(box, "save", "--context=" + a, "--note=done in A");
+  assert.equal(saved.status, 0, saved.stderr);
+  assert.equal(saved.json.waypoint.context, a);
+  const listed = run(box, "list").json;
+  assert.equal(listed.current, b);
+  assert.equal(listed.contexts.find((c) => c.id === a).waypoints, 1);
+  assert.equal(listed.contexts.find((c) => c.id === b).waypoints, 0);
+});
+
+test("finding 8: save with an unknown --context fails", () => {
+  const box = sandbox();
+  select(box, "alpha");
+  const saved = run(box, "save", "--context=s-0000000000", "--note=x");
+  assert.equal(saved.status, 1);
+  assert.match(saved.stderr, /No saved context has the id/);
+});
+
+test("finding 1: an old lock is not taken over", () => {
+  const box = sandbox();
+  const site = makeSite(box, "alpha");
+  const lock = box.file + ".lock";
+  fs.mkdirSync(path.dirname(box.file), { mode: 0o700 });
+  fs.writeFileSync(lock, "");
+  const old = new Date(Date.now() - 10 * 60 * 1000);
+  fs.utimesSync(lock, old, old);
+  const set = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag");
+  assert.equal(set.status, 1);
+  assert.ok(set.stderr.includes(lock), set.stderr);
+  assert.ok(fs.existsSync(lock));
+  assert.ok(!fs.existsSync(box.file));
+});
+
+test("finding 3: show reports the total next to the four recent contexts", () => {
+  const box = sandbox();
+  for (const name of ["a", "b", "c", "d", "e", "f"]) select(box, name);
+  const shown = run(box, "show");
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.equal(shown.json.total, 6);
+  assert.equal(shown.json.recent.length, 4);
+});
+
+// Finding 4 is SKILL.md and welcome.md wording, checked by reading.
+test("finding 5: set refuses a plugin folder that doesn't exist yet", () => {
+  const box = sandbox();
+  const site = makeSite(box, "alpha");
+  const set = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag",
+    "--worktree=" + path.join(site, "wp-content", "plugins", "not-scaffolded"));
+  assert.equal(set.status, 1);
+  assert.match(set.stderr, /--worktree is not an existing folder/);
+});
