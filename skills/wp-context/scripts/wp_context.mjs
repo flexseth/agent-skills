@@ -134,10 +134,9 @@ function shellQuote(value) {
 
 // Claude Code finds a session only from the folder it was started in, so the command starts there.
 function resumeCommand(client, cwd) {
-  if (!client || !client.session) return null;
-  const tool = { codex: "codex resume ", "claude-code": "claude --resume " }[client.name];
-  if (!tool) return null;
-  const command = tool + shellQuote(client.session);
+  const tools = { codex: "codex resume ", "claude-code": "claude --resume " };
+  if (!client || typeof client !== "object" || !isText(client.session) || !Object.hasOwn(tools, client.name)) return null;
+  const command = tools[client.name] + shellQuote(client.session);
   return typeof cwd === "string" && cwd ? "cd " + shellQuote(cwd) + " && " + command : command;
 }
 

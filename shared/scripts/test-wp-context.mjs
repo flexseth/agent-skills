@@ -202,3 +202,27 @@ test("review 2, finding 1: a 0.1.0 file with an object as current is refused and
   assert.equal(empty.json.total, 0);
   assert.match(empty.json.notes.join(" "), /No context is current/);
 });
+
+test("review 2, finding 5: a waypoint's client with a bad session or name gives no resume command", () => {
+  const box = sandbox();
+  const id = select(box, "alpha");
+  const saved = run(box, "save", "--context=" + id, "--note=x");
+  assert.equal(saved.status, 0, saved.stderr);
+  const cases = [
+    [{ name: "claude-code", session: 123 }, null],
+    [{ name: "constructor", session: "abc" }, null],
+    [{ name: "__proto__", session: "abc" }, null],
+    [{ name: "claude-code", session: "abc" }, "cd '" + box.home + "' && claude --resume 'abc'"],
+  ];
+  for (const [client, resume] of cases) {
+    const state = JSON.parse(fs.readFileSync(box.file, "utf8"));
+    state.waypoints[0].client = client;
+    fs.writeFileSync(box.file, JSON.stringify(state));
+    const shown = run(box, "show");
+    assert.equal(shown.status, 0, shown.stderr);
+    assert.equal(shown.json.recent[0].latestWaypoint.resume, resume);
+    const listed = run(box, "list");
+    assert.equal(listed.status, 0, listed.stderr);
+    assert.equal(listed.json.contexts[0].latestWaypoint.resume, resume);
+  }
+});
