@@ -262,14 +262,38 @@ function askActiveTheme(repoRoot, themesDir, isStudioSite) {
   if (!existsFile(path.join(repoRoot, "wp-includes", "version.php"))) {
     return unknown("the WordPress core files are not in this folder, so WP-CLI was not run");
   }
+  // Without --url, WP-CLI answers for the network's main site, and each site can have its own theme.
+  if (isMultisite(repoRoot)) {
+    return unknown("this is a multisite network, where each site can have its own theme, so WP-CLI was not run. Ask which site the work is for");
+  }
 
   const command = isStudioSite ? "studio wp" : "wp";
   const args = ["option", "get", "stylesheet", "--skip-plugins", "--skip-themes"];
   const options = { encoding: "utf8", timeout: 10000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] };
-  // wp runs outside the site, so that a wp-cli.yml there cannot send the command to a remote server.
-  const result = isStudioSite
-    ? spawnSync("studio", ["wp", ...args], { ...options, cwd: repoRoot })
-    : spawnSync("wp", [...args, `--path=${repoRoot}`], { ...options, cwd: os.tmpdir() });
+  // WP-CLI uses the nearest wp-cli.yml in the folder it runs in or above it, and a global config, and their require
+  // setting runs PHP. A wp-cli.yml in the site could send the command to a remote server, and one in a shared folder
+  // such as /tmp could run another user's PHP. So wp runs from a new private folder holding an empty wp-cli.yml, which
+  // ends the search there, and WP_CLI_CONFIG_PATH points the global config at the same empty file.
+  let result;
+  if (isStudioSite) {
+    result = spawnSync("studio", ["wp", ...args], { ...options, cwd: repoRoot });
+  } else {
+    let privateDir = null;
+    try {
+      privateDir = fs.mkdtempSync(path.join(os.tmpdir(), "wp-triage-"));
+      const emptyConfig = path.join(privateDir, "wp-cli.yml");
+      fs.writeFileSync(emptyConfig, "");
+      result = spawnSync("wp", [...args, `--path=${repoRoot}`], {
+        ...options,
+        cwd: privateDir,
+        env: { ...process.env, WP_CLI_CONFIG_PATH: emptyConfig },
+      });
+    } catch {
+      return unknown("triage could not make a private folder to run wp from");
+    } finally {
+      if (privateDir) fs.rmSync(privateDir, { recursive: true, force: true });
+    }
+  }
 
   if (result.error?.code === "ENOENT") return unknown(`${command} is not installed`);
   if (result.error?.code === "ETIMEDOUT") return unknown(`${command} took too long`);
@@ -290,12 +314,52 @@ function isCoreDevCheckout(dir) {
   );
 }
 
-// True when wp-config.php moves the content folder. WordPress also reads a wp-config.php one level up.
-function setsCustomContentDir(repoRoot) {
+// The wp-config.php WordPress reads. WordPress also reads one a level up.
+function findWpConfig(repoRoot) {
   const parent = path.dirname(repoRoot);
-  let config = path.join(repoRoot, "wp-config.php");
-  if (!existsFile(config) && !existsFile(path.join(parent, "wp-settings.php"))) config = path.join(parent, "wp-config.php");
+  const config = path.join(repoRoot, "wp-config.php");
+  if (!existsFile(config) && !existsFile(path.join(parent, "wp-settings.php"))) return path.join(parent, "wp-config.php");
+  return config;
+}
 
+// PHP source without its comments. Quoted strings are kept, so a // or /* inside one, as in a salt, is not a comment.
+function stripPhpComments(source) {
+  let out = "";
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === "'" || ch === '"') {
+      let j = i + 1;
+      while (j < source.length && source[j] !== ch) j += source[j] === "\\" ? 2 : 1;
+      out += source.slice(i, j + 1);
+      i = j + 1;
+    } else if (source.startsWith("/*", i)) {
+      const end = source.indexOf("*/", i + 2);
+      out += " ";
+      i = end === -1 ? source.length : end + 2;
+    } else if (ch === "#" || source.startsWith("//", i)) {
+      const end = source.indexOf("\n", i);
+      i = end === -1 ? source.length : end;
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+// True when wp-config.php may turn on multisite. Any value but a literal false counts, so a value
+// worked out when WordPress runs leaves the active theme unknown instead of guessing.
+function isMultisite(repoRoot) {
+  const code = stripPhpComments(readFileSafe(findWpConfig(repoRoot)) ?? "");
+  return [...code.matchAll(/\bdefine\s*\(\s*['"]MULTISITE['"]\s*,([^;]*)\)\s*;/gi)].some(
+    ([, value]) => !/^\s*(?:false|0|''|"")\s*$/i.test(value)
+  );
+}
+
+// True when wp-config.php moves the content folder.
+function setsCustomContentDir(repoRoot) {
+  const config = findWpConfig(repoRoot);
   const value = (readFileSafe(config) ?? "").match(/^[ \t]*define\(\s*['"]WP_CONTENT_DIR['"]\s*,(.*)$/m)?.[1];
   if (value === undefined) return false;
   const isDefault = /^\s*(?:ABSPATH|__DIR__|dirname\(\s*__FILE__\s*\))\s*\.\s*['"]\/?wp-content\/?['"]\s*\)/.test(value);

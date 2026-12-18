@@ -42,5 +42,5 @@ Use this skill to quickly understand what kind of WordPress repo you’re in and
 
 - If it reports `unknown`, check whether `--root` is the project root. If `signals.isAgentSkillsLibrary` is true, it inspected this skills library: ask the user where their site is and pass that folder as `--root`.
 - If `wpContent.activeTheme` is null, a note says why. Ask the user which theme is active if it matters.
-- WP-CLI runs only on a site, for one read-only query. Nothing on the site is changed.
+- On a full site, triage asks WP-CLI which theme is active (`wp option get stylesheet`). The query only reads, but WP-CLI has to load WordPress to answer it, so the site's `wp-config.php`, drop-ins and must-use plugins run, and they can change files or the database. It doesn't ask on a multisite network, where each site can have its own theme.
 - If scanning is slow, add/extend ignore directories in the script.
