@@ -6,6 +6,31 @@ Agent Skills are portable bundles of instructions, checklists, and scripts that 
 
 > **AI Authorship Disclosure:** These skills were generated using GPT-5.2 Codex (High Reasoning) from official Gutenberg and WordPress documentation, then reviewed and edited by WordPress contributors. We tested skills with AI assistants and iterated based on results. This is v1, and skills will improve as the community uses them and contributes fixes. See [docs/ai-authorship.md](docs/ai-authorship.md) for details. ([WordPress AI Guidelines](https://make.wordpress.org/ai/handbook/ai-guidelines/))
 
+## Already downloaded it?
+
+This folder is a library, so your AI assistant won't load the skills just because they are on your computer. You need [Node.js](https://nodejs.org/) for these steps.
+
+**Install the skills in your WordPress site.** From this folder, run:
+
+```bash
+node shared/scripts/skillpack-build.mjs --clean
+node shared/scripts/skillpack-install.mjs --dest="/full/path/to/your site" --targets=claude
+```
+
+Keep the quotes, because some paths contain spaces, such as `Local Sites`. Change `claude` to match your tool: `codex` (OpenAI Codex), `vscode` (VS Code / GitHub Copilot) or `cursor`. Then start your assistant in the site's folder and ask for what you want to build. In Codex, you can also run a skill by typing `$` and its name, such as `$wp-context`.
+
+**Or try them in Claude Code without installing.** From your site's folder, run:
+
+```bash
+claude --plugin-dir "/full/path/to/agent-skills"
+```
+
+The skills load for that session only.
+
+**Not sure where your site is?** Start your assistant in this folder and ask for what you want. [AGENTS.md](AGENTS.md) tells it to find your local sites and ask which one to use.
+
+Keep this folder out of your site's `wp-content` folder. WordPress doesn't use it there.
+
 ## Why Agent Skills?
 
 AI coding assistants are powerful, but they often:
@@ -181,7 +206,7 @@ node shared/scripts/skillpack-install.mjs --dest=../my-repo --targets=claude,cur
 
 ### Manual installation
 
-Copy any skill folder from `skills/` into your project's instructions directory for your AI assistant.
+Copy **all** the folders inside `skills/` into your assistant's skills folder, such as `.claude/skills/`, `.codex/skills/`, `.github/skills/` or `.cursor/skills/`. Keep them side by side: the skills use each other's scripts, so one copied on its own can miss steps.
 
 ## Compatibility
 
@@ -211,6 +236,7 @@ This command validates skill metadata and the project-triage report. It does not
 - [Authoring Guide](docs/authoring-guide.md) - How to create and improve skills
 - [Principles](docs/principles.md) - Design philosophy
 - [Packaging](docs/packaging.md) - Build and distribution
+- [Testing in Codex](docs/testing-in-codex.md) - Run the skills in Codex by hand
 - [Compatibility Policy](docs/compatibility-policy.md) - Version targeting
 
 ## License

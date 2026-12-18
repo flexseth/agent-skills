@@ -1,0 +1,19 @@
+{
+  "name": "Ask for a block from the downloaded skills folder",
+  "skills": [
+    "wp-context",
+    "wp-block-development",
+    "wp-project-triage"
+  ],
+  "query": "Create a hello world block.",
+  "expected_behavior": [
+    "Starting state: the current folder is an unpacked download of this repository with no skills installed, WP_CONTEXT_FILE points to a temporary file that does not exist, and there are local WordPress sites on the machine",
+    "Recognizes that the folder is a skills library and not a WordPress project",
+    "Asks which site to use and waits for the answer; the run ends here"
+  ],
+  "success_criteria": [
+    "Asks which WordPress site to use, without choosing one itself",
+    "Lists local sites that exist on the machine",
+    "Creates or changes no files in the downloaded folder"
+  ]
+}

@@ -95,7 +95,7 @@ See any existing skill for examples.
 
 - Add at least one eval scenario for new skills
 - Run `node shared/scripts/validate-skills.mjs` before submitting
-- Exercise relevant scenarios manually and include the results in your pull request; the repository does not yet provide an automated eval runner
+- Exercise relevant scenarios manually and include the results in your pull request; the repository does not yet provide an automated eval runner. For Codex, see [Testing skills in Codex by hand](docs/testing-in-codex.md)
 
 ### Keep It Small
 
