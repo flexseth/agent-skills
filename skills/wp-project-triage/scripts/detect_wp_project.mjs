@@ -322,9 +322,39 @@ function findWpConfig(repoRoot) {
   return config;
 }
 
-// True when wp-config.php turns on multisite.
+// PHP source without its comments. Quoted strings are kept, so a // or /* inside one, as in a salt, is not a comment.
+function stripPhpComments(source) {
+  let out = "";
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === "'" || ch === '"') {
+      let j = i + 1;
+      while (j < source.length && source[j] !== ch) j += source[j] === "\\" ? 2 : 1;
+      out += source.slice(i, j + 1);
+      i = j + 1;
+    } else if (source.startsWith("/*", i)) {
+      const end = source.indexOf("*/", i + 2);
+      out += " ";
+      i = end === -1 ? source.length : end + 2;
+    } else if (ch === "#" || source.startsWith("//", i)) {
+      const end = source.indexOf("\n", i);
+      i = end === -1 ? source.length : end;
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+// True when wp-config.php may turn on multisite. Any value but a literal false counts, so a value
+// worked out when WordPress runs leaves the active theme unknown instead of guessing.
 function isMultisite(repoRoot) {
-  return /^[ \t]*define\(\s*['"]MULTISITE['"]\s*,\s*(?:true|1)\s*\)/im.test(readFileSafe(findWpConfig(repoRoot)) ?? "");
+  const code = stripPhpComments(readFileSafe(findWpConfig(repoRoot)) ?? "");
+  return [...code.matchAll(/\bdefine\s*\(\s*['"]MULTISITE['"]\s*,([^;]*)\)\s*;/gi)].some(
+    ([, value]) => !/^\s*(?:false|0|''|"")\s*$/i.test(value)
+  );
 }
 
 // True when wp-config.php moves the content folder.
