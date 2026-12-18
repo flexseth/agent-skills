@@ -330,41 +330,91 @@ function isListedStudioSite(repoRoot) {
   }
 }
 
-// The plugin and theme folders that a wp-env project maps into WordPress, from .wp-env.json and
-// .wp-env.override.json, or null when it maps none. Sources that aren't local folders, such as
-// GitHub repos and zip URLs, are skipped, and so is the project root, which triage already describes.
+// Combines two wp-env configs the way wp-env does: mappings merge key by key, each environment merges
+// recursively, and any other setting, such as the plugins or themes list, is replaced.
+function mergeWpEnvConfig(base, next) {
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(next ?? {})) {
+    if (key === "mappings") merged.mappings = { ...(base.mappings ?? {}), ...(value ?? {}) };
+    else if (key === "env") {
+      merged.env = { ...(base.env ?? {}) };
+      for (const [name, envConfig] of Object.entries(value ?? {})) {
+        merged.env[name] = mergeWpEnvConfig(merged.env[name] ?? {}, envConfig);
+      }
+    } else merged[key] = value;
+  }
+  return merged;
+}
+
+// The plugin and theme folders that a wp-env project maps into WordPress, from .wp-env.json merged with
+// .wp-env.override.json, for both the development and tests environments, or null when it maps none.
+// Sources that aren't local folders, such as GitHub repos and zip URLs, are skipped, and so is the
+// project root, which triage already describes.
 function readWpEnvFolders(repoRoot) {
-  const found = { plugins: new Set(), themes: new Set() };
-  const addSource = (type, source) => {
-    if (typeof source !== "string" || !/^(?:\.|~[\\/]|\/|[A-Za-z]:[\\/])/.test(source)) return;
-    const full = path.resolve(repoRoot, source.replace(/^~(?=[\\/])/, () => os.homedir()));
-    if (full !== repoRoot && existsDir(full)) found[type].add(full);
-  };
-  const addConfig = (config) => {
-    if (!config || typeof config !== "object") return;
-    for (const source of Array.isArray(config.plugins) ? config.plugins : []) addSource("plugins", source);
-    for (const source of Array.isArray(config.themes) ? config.themes : []) addSource("themes", source);
-    for (const [target, source] of Object.entries(config.mappings ?? {})) {
-      if (/^wp-content\/(?:mu-)?plugins\/[^/]+\/?$/.test(target)) addSource("plugins", source);
-      else if (/^wp-content\/themes\/[^/]+\/?$/.test(target)) addSource("themes", source);
-    }
-  };
+  let config = null;
   for (const name of [".wp-env.json", ".wp-env.override.json"]) {
-    let config = null;
+    const text = readFileSafe(path.join(repoRoot, name));
+    if (text === null) continue;
     try {
-      config = JSON.parse(readFileSafe(path.join(repoRoot, name)) ?? "null");
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === "object") config = mergeWpEnvConfig(config ?? {}, parsed);
     } catch {
-      continue;
+      // A file wp-env can't read either.
     }
-    addConfig(config);
-    for (const env of Object.values(config?.env ?? {})) addConfig(env);
+  }
+  if (!config) return null;
+
+  const found = { plugins: new Set(), themes: new Set() };
+  const localDir = (source) => {
+    if (typeof source !== "string" || !/^(?:\.|~[\\/]|\/|[A-Za-z]:[\\/])/.test(source)) return null;
+    const full = path.resolve(repoRoot, source.replace(/^~(?=[\\/])/, () => os.homedir()));
+    return existsDir(full) ? full : null;
+  };
+  const childDirs = (dir) =>
+    listDir(dir)
+      .filter((name) => !name.startsWith(".") && name !== "node_modules" && existsDir(path.join(dir, name)))
+      .map((name) => path.join(dir, name));
+  const TYPES = { plugins: "plugins", "mu-plugins": "plugins", themes: "themes" };
+
+  const { env, ...shared } = config;
+  for (const name of ["development", "tests"]) {
+    const effective = mergeWpEnvConfig(shared, env?.[name] ?? {});
+    // Each slot, such as plugins/my-plugin, holds the folder WordPress loads there. A mapping of a whole
+    // folder fills slots first, and a mapping or list entry for one plugin or theme replaces its slot.
+    const slots = new Map();
+    const fill = (folder, dir) => {
+      for (const child of childDirs(dir)) slots.set(`${folder}/${path.basename(child)}`, child);
+    };
+    const mappings = Object.entries(effective.mappings ?? {}).map(([target, source]) => [
+      target.replace(/\\/g, "/").replace(/^\/+|\/+$/g, ""),
+      localDir(source),
+    ]);
+    for (const [target, dir] of mappings) {
+      if (!dir) continue;
+      if (target === "wp-content") {
+        for (const folder of Object.keys(TYPES)) fill(folder, path.join(dir, folder));
+      } else {
+        const folder = target.match(/^wp-content\/(plugins|mu-plugins|themes)$/)?.[1];
+        if (folder) fill(folder, dir);
+      }
+    }
+    for (const [type, folder] of [["plugins", "plugins"], ["themes", "themes"]]) {
+      for (const source of Array.isArray(effective[type]) ? effective[type] : []) {
+        const dir = localDir(source);
+        if (dir) slots.set(`${folder}/${path.basename(dir)}`, dir);
+      }
+    }
+    for (const [target, dir] of mappings) {
+      const slot = target.match(/^wp-content\/((?:plugins|mu-plugins|themes)\/[^/]+)$/)?.[1];
+      if (slot && dir) slots.set(slot, dir);
+    }
+    for (const [slot, dir] of slots) {
+      if (dir !== repoRoot) found[TYPES[slot.split("/")[0]]].add(dir);
+    }
   }
   if (found.plugins.size === 0 && found.themes.size === 0) return null;
 
-  const shown = (dir) => {
-    const rel = path.relative(repoRoot, dir);
-    return isInsideFolder(dir, repoRoot) ? rel : dir;
-  };
+  const shown = (dir) => (isInsideFolder(dir, repoRoot) ? path.relative(repoRoot, dir) : dir);
   const describe = (dir, name) => ({ path: shown(dir), name: name || path.basename(dir), blockCount: countBlocks(dir).blockCount });
   const pluginName = (dir) =>
     listDir(dir)

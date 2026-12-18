@@ -186,7 +186,7 @@
       "additionalProperties": true
     },
     "wpEnv": {
-      "description": "The plugin and theme folders that .wp-env.json or .wp-env.override.json maps into WordPress, or null when they map none. Remote sources and the project root itself are left out.",
+      "description": "The plugin and theme folders that .wp-env.json, merged with .wp-env.override.json as wp-env merges them, maps into the development or tests environment, including the folders inside a mapped plugins, mu-plugins, themes or wp-content folder. Null when they map none. Remote sources and the project root itself are left out.",
       "type": ["object", "null"],
       "required": ["plugins", "themes"],
       "properties": {
