@@ -80,7 +80,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
 - The user was told which root is in use before any project file changed.
 - After `set`, `current.sitePath` is the selected root, with any symlinks resolved, and `current.path` is the worktree when one was given.
 - No waypoint was saved without the user agreeing.
-- For `create`, nothing was written before the user chose where the brief goes.
+- For `create`, no brief and no project file was written before the user chose where the brief goes. Selecting the site with `set` in step 4 comes first and is not a brief.
 - Triage and the domain skill received the same `--root`.
 
 ## Failure modes / debugging
