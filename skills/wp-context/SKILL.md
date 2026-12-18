@@ -1,6 +1,6 @@
 ---
 name: wp-context
-description: "Use when the user asks to choose, switch, show or clear the WordPress site to work on (including /wp-context), or when a request needs a WordPress site and the current folder is not a recognized WordPress project. Finds local sites, asks which one to use, and remembers the choice. Not for the Interactivity API's data-wp-context directive."
+description: "Use when the user asks to choose, switch, show or clear the WordPress site to work on (including /wp-context in Claude Code or $wp-context in Codex), or when a request needs a WordPress site and the current folder is not a recognized WordPress project. Finds local sites, asks which one to use, and remembers the choice. Not for the Interactivity API's data-wp-context directive."
 compatibility: "Targets WordPress 7.0+ (PHP 7.4.0+). Filesystem-based agent with bash + node."
 ---
 
@@ -10,7 +10,7 @@ Settle which WordPress root to work in before anything is written.
 
 ## When to use
 
-- The user runs `/wp-context`, or asks in plain words to choose, switch, show or clear the site.
+- The user runs `/wp-context` (Claude Code) or `$wp-context` (Codex), or asks in plain words to choose, switch, show or clear the site.
 - A request needs a WordPress site and triage does not recognize the current project.
 
 If triage already recognizes the current project and the user did not ask for another site, keep that project and skip this skill.
@@ -29,7 +29,9 @@ Any other text is the task to do once a root is selected.
 
 ## Procedure
 
-Script paths are relative to this skill's folder. Keep the user's current folder as the working directory and call each script by its full path, because discovery starts from the working directory. Quote paths and names.
+Script paths are relative to this skill's folder, the folder that holds this `SKILL.md`. Keep the user's current folder as the working directory, because discovery starts from it, and call each script by its full path: this skill's folder joined with the relative path. For example, if this file is `<folder>/wp-context/SKILL.md`, the finder is `<folder>/wordpress-router/scripts/find_wp_sites.mjs`. Quote paths and names.
+
+In what you tell the user, write `/wp-context` in Claude Code and `$wp-context` in Codex.
 
 For `show` or `clear`, run `node scripts/wp_context.mjs show` or `node scripts/wp_context.mjs clear`, report `current` and any `notes`, and stop.
 
@@ -39,7 +41,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
 2. **Defaults.** Skip this step if the user asked to switch. Use the first of these that exists:
    - the nearest root enclosing the current folder: the first entry in `sites` whose `path` is `cwd` or a parent of it, or a standalone plugin or theme that triage recognizes in the current folder
    - the saved site: `current` from `node scripts/wp_context.mjs show`, when it is not `null`
-3. **Ask.** A bare `/wp-context` with no enclosing project and no valid saved site always ends here. Ask which site to use, **then stop and wait for the answer**. Do not choose for the user, even if there is only one candidate, and do not write anything.
+3. **Ask.** A bare `/wp-context` or `$wp-context` with no enclosing project and no valid saved site always ends here. Ask which site to use, **then stop and wait for the answer**. Do not choose for the user, even if there is only one candidate, and do not write anything.
    - Offer up to four sites with name, environment and path, then **Show all sites** if there are more, and **Enter a path**.
    - If no sites were found, show the welcome below instead.
    - Treat the answer as an explicit choice.
@@ -77,7 +79,7 @@ Welcome, when no sites were found:
 
 - **A site is missing from the list:** read `notes` for sources that could not be read, then scan its parent folder with `--roots=<folder>`.
 - **The saved site is ignored:** its folder is no longer available. Continue to step 3.
-- **A script is missing or fails:** tell the user which one. Without discovery, ask for a path. Without triage, do not save or write to the project.
+- **A script is missing or fails:** first check that its path was built from this skill's folder, not the current folder. If it is still missing, tell the user which one. Without discovery, ask for a path. Without triage, do not save or write to the project.
 - **The site doesn't run:** being found or saved doesn't mean a site works. Report any error met during the work.
 
 ## Escalation
