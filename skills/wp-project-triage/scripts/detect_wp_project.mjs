@@ -1,4 +1,6 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
@@ -14,6 +16,15 @@ const DEFAULT_IGNORES = new Set([
   ".next",
   ".turbo",
 ]);
+
+// Installed plugins and themes often ship only their built blocks.
+const BLOCK_IGNORES = new Set([...DEFAULT_IGNORES].filter((name) => name !== "build" && name !== "dist"));
+
+// Scenarios under eval/ mention WP-CLI commands that the project itself does not use.
+const WP_CLI_IGNORES = new Set([...DEFAULT_IGNORES, "eval"]);
+
+// Copies of this skills library found inside the project. No scan goes into them.
+const libraryCopies = new Set();
 
 function statSafe(p) {
   try {
@@ -33,7 +44,7 @@ function readFileSafe(p, maxBytes = 256 * 1024) {
   }
 }
 
-function scanForTokens(repoRoot, { tokens, exts, maxFiles = 2500, maxDepth = 8 }) {
+function scanForTokens(repoRoot, { tokens, exts, maxFiles = 2500, maxDepth = 8, ignores }) {
   const loweredTokens = tokens.map((t) => t.toLowerCase());
   const matches = new Map();
 
@@ -43,7 +54,7 @@ function scanForTokens(repoRoot, { tokens, exts, maxFiles = 2500, maxDepth = 8 }
       const ext = path.extname(p).toLowerCase();
       return exts.includes(ext);
     },
-    { maxFiles, maxDepth }
+    { maxFiles, maxDepth, ignores }
   );
 
   for (const filePath of files) {
@@ -75,6 +86,21 @@ function existsDir(p) {
   return Boolean(st && st.isDirectory());
 }
 
+function listDir(dir) {
+  try {
+    return fs.readdirSync(dir).sort();
+  } catch {
+    return [];
+  }
+}
+
+function isAgentSkillsLibrary(dir) {
+  return (
+    listDir(path.join(dir, "shared", "scripts")).some((name) => /^skillpack-.*\.mjs$/.test(name)) &&
+    listDir(path.join(dir, "skills")).some((name) => existsFile(path.join(dir, "skills", name, "SKILL.md")))
+  );
+}
+
 function detectPackageManager(repoRoot) {
   const hasPnpm = existsFile(path.join(repoRoot, "pnpm-lock.yaml"));
   const hasYarn = existsFile(path.join(repoRoot, "yarn.lock"));
@@ -87,7 +113,7 @@ function detectPackageManager(repoRoot) {
   return null;
 }
 
-function findFilesRecursive(repoRoot, predicate, { maxFiles = 6000, maxDepth = 8 } = {}) {
+function findFilesRecursive(repoRoot, predicate, { maxFiles = 6000, maxDepth = 8, ignores = DEFAULT_IGNORES } = {}) {
   const results = [];
   const queue = [{ dir: repoRoot, depth: 0 }];
   let visited = 0;
@@ -103,10 +129,15 @@ function findFilesRecursive(repoRoot, predicate, { maxFiles = 6000, maxDepth = 8
       continue;
     }
 
+    if (depth > 0 && entries.some((ent) => ent.name === "shared") && isAgentSkillsLibrary(dir)) {
+      libraryCopies.add(dir);
+      continue;
+    }
+
     for (const ent of entries) {
       const fullPath = path.join(dir, ent.name);
       if (ent.isDirectory()) {
-        if (DEFAULT_IGNORES.has(ent.name)) continue;
+        if (ignores.has(ent.name)) continue;
         queue.push({ dir: fullPath, depth: depth + 1 });
         continue;
       }
@@ -135,6 +166,140 @@ function detectThemeHeaderFromStyleCss(filePath) {
   const headerMatch = contents.match(/^\s*\*?\s*Theme Name:\s*(.+)\s*$/im);
   if (!headerMatch) return null;
   return headerMatch[1].trim();
+}
+
+// Reads a plugin or theme header as WordPress does: from the first 8 KB, in any comment style.
+function readHeader(filePath, header) {
+  let contents;
+  try {
+    const fd = fs.openSync(filePath, "r");
+    try {
+      const buf = Buffer.alloc(8 * 1024);
+      contents = buf.toString("utf8", 0, fs.readSync(fd, buf, 0, buf.length, 0));
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return null;
+  }
+  const match = contents
+    .replace(/\r/g, "\n")
+    .match(new RegExp(`^(?:[ \\t]*<\\?php)?[ \\t/*#@]*${header}:(.*)$`, "im"));
+  return match?.[1].replace(/\s*(?:\*\/|\?>).*/, "").trim() || null;
+}
+
+// Counts blocks by name, so a block found in both src/ and build/ counts once.
+function countBlocks(dir) {
+  const { results, truncated } = findFilesRecursive(dir, (p) => path.basename(p) === "block.json", {
+    maxFiles: 20000,
+    maxDepth: 10,
+    ignores: BLOCK_IGNORES,
+  });
+  const names = new Set();
+  for (const file of results) {
+    try {
+      const { name } = JSON.parse(readFileSafe(file));
+      if (typeof name === "string") names.add(name);
+    } catch {
+      // ignore
+    }
+  }
+  return { blockCount: names.size, truncated };
+}
+
+// Lists the plugins and themes in wp-content. Each one is scanned on its own, so a large one cannot hide the rest.
+function listWpContent(pluginsDir, themesDir) {
+  const plugins = [];
+  const themes = [];
+  const truncated = [];
+
+  const describe = (dir, slug, name, extra = {}) => {
+    const blocks = countBlocks(dir);
+    if (blocks.truncated) truncated.push(slug);
+    return {
+      slug,
+      name,
+      blockCount: blocks.blockCount,
+      ...extra,
+      hasPackageJson: existsFile(path.join(dir, "package.json")),
+      hasBuildScript: typeof parsePackageJson(dir)?.scripts?.build === "string",
+    };
+  };
+
+  for (const entry of listDir(pluginsDir)) {
+    const full = path.join(pluginsDir, entry);
+    if (existsDir(full)) {
+      if (isAgentSkillsLibrary(full)) continue;
+      const phpFiles = listDir(full).filter((name) => name.toLowerCase().endsWith(".php"));
+      // The main file is usually <slug>.php.
+      phpFiles.sort((a, b) => Number(b === `${entry}.php`) - Number(a === `${entry}.php`));
+      for (const phpFile of phpFiles) {
+        const name = readHeader(path.join(full, phpFile), "Plugin Name");
+        if (!name) continue;
+        plugins.push(describe(full, entry, name));
+        break;
+      }
+    } else if (entry.toLowerCase().endsWith(".php")) {
+      const name = readHeader(full, "Plugin Name");
+      if (!name) continue;
+      plugins.push({ slug: entry.slice(0, -4), name, blockCount: 0, hasPackageJson: false, hasBuildScript: false });
+    }
+  }
+
+  for (const entry of listDir(themesDir)) {
+    const full = path.join(themesDir, entry);
+    const name = readHeader(path.join(full, "style.css"), "Theme Name");
+    if (!name || isAgentSkillsLibrary(full)) continue;
+    themes.push(describe(full, entry, name, { hasThemeJson: existsFile(path.join(full, "theme.json")) }));
+  }
+
+  return { plugins, themes, truncated };
+}
+
+// Asks WP-CLI which theme is active. A failure gives a note, never an error.
+function askActiveTheme(repoRoot, themesDir, isStudioSite) {
+  const unknown = (reason) => ({ activeTheme: null, note: `Active theme unknown: ${reason}.` });
+  if (!existsFile(path.join(repoRoot, "wp-includes", "version.php"))) {
+    return unknown("the WordPress core files are not in this folder, so WP-CLI was not run");
+  }
+
+  const command = isStudioSite ? "studio wp" : "wp";
+  const args = ["option", "get", "stylesheet", "--skip-plugins", "--skip-themes"];
+  const options = { encoding: "utf8", timeout: 10000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] };
+  // wp runs outside the site, so that a wp-cli.yml there cannot send the command to a remote server.
+  const result = isStudioSite
+    ? spawnSync("studio", ["wp", ...args], { ...options, cwd: repoRoot })
+    : spawnSync("wp", [...args, `--path=${repoRoot}`], { ...options, cwd: os.tmpdir() });
+
+  if (result.error?.code === "ENOENT") return unknown(`${command} is not installed`);
+  if (result.error?.code === "ETIMEDOUT") return unknown(`${command} took too long`);
+  if (result.error || result.status !== 0) return unknown(`${command} could not read the site`);
+
+  // PHP can print warnings around the answer.
+  const slug = result.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => /^[\w.-]+(\/[\w.-]+)?$/.test(line) && existsDir(path.join(themesDir, line)));
+  return slug ? { activeTheme: slug, note: null } : unknown(`${command} did not name a theme in wp-content/themes`);
+}
+
+function isCoreDevCheckout(dir) {
+  return (
+    existsDir(path.join(dir, "src", "wp-includes")) &&
+    (existsDir(path.join(dir, "tests", "phpunit")) || existsFile(path.join(dir, "wp-tests-config-sample.php")))
+  );
+}
+
+// True when wp-config.php moves the content folder. WordPress also reads a wp-config.php one level up.
+function setsCustomContentDir(repoRoot) {
+  const parent = path.dirname(repoRoot);
+  let config = path.join(repoRoot, "wp-config.php");
+  if (!existsFile(config) && !existsFile(path.join(parent, "wp-settings.php"))) config = path.join(parent, "wp-config.php");
+
+  const value = (readFileSafe(config) ?? "").match(/^[ \t]*define\(\s*['"]WP_CONTENT_DIR['"]\s*,(.*)$/m)?.[1];
+  if (value === undefined) return false;
+  const isDefault = /^\s*(?:ABSPATH|__DIR__|dirname\(\s*__FILE__\s*\))\s*\.\s*['"]\/?wp-content\/?['"]\s*\)/.test(value);
+  return !(isDefault && path.dirname(config) === repoRoot);
 }
 
 function guessWpCoreVersionFromCheckout(repoRoot) {
@@ -228,6 +393,8 @@ function detectConfigConstants(repoRoot) {
 }
 
 function detectKinds(repoRoot, signals) {
+  if (signals.isAgentSkillsLibrary) return { kind: ["unknown"], primary: "unknown" };
+
   const kinds = new Set();
 
   if (signals.isGutenbergRepo) kinds.add("gutenberg");
@@ -261,7 +428,7 @@ function detectKinds(repoRoot, signals) {
   return { kind: [...kinds], primary };
 }
 
-function buildRecommendations({ repoRoot, primaryKind, packageManager, packageJson, composerJson, tooling, signals }) {
+function buildRecommendations({ repoRoot, primaryKind, packageManager, packageJson, composerJson, tooling, signals, hasMovedWpContent, wpContent, wpContentNotes }) {
   const commands = [];
   const notes = [];
 
@@ -283,21 +450,75 @@ function buildRecommendations({ repoRoot, primaryKind, packageManager, packageJs
 
   if (tooling.tests.hasWpEnv) notes.push("Detected wp-env; E2E workflows may rely on Docker.");
   if (signals.scanTruncated) notes.push("Scan truncated due to file limit; some signals may be missing.");
-  if (primaryKind === "unknown") notes.push("Could not confidently classify repo; inspect root for plugin/theme headers or wp-content structure.");
+  if (signals.isAgentSkillsLibrary) {
+    notes.push("This is the agent-skills library, not a WordPress project. Pass --root=<path to the site>.");
+  } else if (hasMovedWpContent) {
+    notes.push(
+      "WordPress core files without a wp-content folder, and not a core development checkout. The site probably keeps its content folder elsewhere (look for WP_CONTENT_DIR in wp-config.php). Find that folder before choosing where work goes."
+    );
+  } else if (primaryKind === "unknown") notes.push("Could not confidently classify repo; inspect root for plugin/theme headers or wp-content structure.");
 
-  return { commands, notes };
+  if (signals.isStudioSite) notes.push("WordPress Studio site: run every WP-CLI command as `studio wp`.");
+  notes.push(...wpContentNotes);
+  for (const copy of [...libraryCopies].sort()) {
+    notes.push(
+      `Found the agent-skills library at \`${path.relative(repoRoot, copy)}\`; install it with \`skillpack-install\` instead of keeping it in the project.`
+    );
+  }
+
+  let blocks = null;
+  if (primaryKind === "wp-site") {
+    const owners = (type, items) =>
+      items.filter((item) => item.blockCount > 0).map(({ slug, blockCount }) => ({ type, slug, blockCount }));
+    blocks = {
+      owners: [...owners("plugin", wpContent.plugins), ...owners("theme", wpContent.themes)],
+      defaultTarget: "wp-content/plugins/<new-plugin>",
+    };
+  }
+
+  return { commands, notes, blocks };
+}
+
+// The folder to inspect: --root=<path>, or the current folder.
+function getRepoRoot(argv) {
+  const arg = argv.find((a) => a === "--root" || a.startsWith("--root="));
+  if (arg === undefined) return process.cwd();
+
+  const value = arg.slice("--root=".length).trim();
+  // Shells often leave the ~ in --root=~/folder as it is.
+  const root = path.resolve(value.replace(/^~(?=$|[\\/])/, () => os.homedir()));
+  if (!value || !existsDir(root)) {
+    process.stderr.write(`--root needs an existing folder, written as --root=<path>. Got: ${arg}\n`);
+    process.exit(1);
+  }
+  return root;
 }
 
 function main() {
-  const repoRoot = process.cwd();
+  const repoRoot = getRepoRoot(process.argv.slice(2));
 
   const wpContent = path.join(repoRoot, "wp-content");
   const pluginsDir = path.join(wpContent, "plugins");
   const muPluginsDir = path.join(wpContent, "mu-plugins");
   const themesDir = path.join(wpContent, "themes");
 
-  const isWpCoreCheckout = existsFile(path.join(repoRoot, "wp-includes", "version.php"));
+  const isLibrary = isAgentSkillsLibrary(repoRoot);
+  // The root scans can stop early, so look in the likely places for a copy of this library first.
+  for (const dir of [repoRoot, wpContent, pluginsDir, muPluginsDir, themesDir]) {
+    for (const name of listDir(dir)) {
+      if (isAgentSkillsLibrary(path.join(dir, name))) libraryCopies.add(path.join(dir, name));
+    }
+  }
+
+  // A development checkout can also be inspected from its src/ folder. Core files alone are a site, not a checkout.
+  const isWpCoreCheckout =
+    isCoreDevCheckout(repoRoot) ||
+    (path.basename(repoRoot) === "src" && isCoreDevCheckout(path.dirname(repoRoot)));
+  const hasMovedWpContent =
+    !isWpCoreCheckout && existsFile(path.join(repoRoot, "wp-includes", "version.php")) && !existsDir(wpContent);
+  // A site can keep its own packages/ folder, so a root with wp-content must also be named gutenberg.
   const isGutenbergRepo =
+    (!existsDir(wpContent) || parsePackageJson(repoRoot)?.name === "gutenberg") &&
     existsDir(path.join(repoRoot, "packages")) &&
     (existsDir(path.join(repoRoot, "packages", "block-editor")) || existsDir(path.join(repoRoot, "packages", "components")));
 
@@ -408,7 +629,7 @@ function main() {
   const { results: wpCliConfigFiles, truncated: wpCliConfigTruncated } = findFilesRecursive(
     repoRoot,
     (p) => wpCliConfigBasenames.has(path.basename(p)),
-    { maxFiles: 6000, maxDepth: 6 }
+    { maxFiles: 6000, maxDepth: 6, ignores: WP_CLI_IGNORES }
   );
 
   const composerRequire = composerJson?.require && typeof composerJson.require === "object" ? composerJson.require : {};
@@ -435,6 +656,7 @@ function main() {
     exts: [".sh", ".yml", ".yaml", ".js", ".ts", ".php", ".json"],
     maxFiles: 2500,
     maxDepth: 8,
+    ignores: WP_CLI_IGNORES,
   });
 
   const usesInteractivityApi = pkgHasInteractivity || Object.keys(interactivityScan.matches).length > 0;
@@ -449,6 +671,13 @@ function main() {
   const hasSunriseDropin = existsFile(path.join(wpContentRoot, "sunrise.php"));
   const hasQueryMonitorPlugin = existsDir(path.join(wpContentRoot, "plugins", "query-monitor"));
   const hasPerformanceLabPlugin = existsDir(path.join(wpContentRoot, "plugins", "performance-lab"));
+
+  const isSite = hasWpContentDir && !isWpCoreCheckout && !isGutenbergRepo && !isLibrary;
+  // Other plugins, such as Query Monitor, also install a db.php.
+  const hasSqliteDropin = /SQLITE_DB_DROPIN_VERSION|Plugin Name:\s*SQLite/i.test(
+    readFileSafe(path.join(wpContentRoot, "db.php")) ?? ""
+  );
+  const isStudioSite = isSite && (existsFile(path.join(repoRoot, "STUDIO.md")) || hasSqliteDropin);
 
   const phpunitXml = [];
   for (const candidate of ["phpunit.xml", "phpunit.xml.dist"]) {
@@ -487,6 +716,9 @@ function main() {
     },
     isWpCoreCheckout,
     isGutenbergRepo,
+    isAgentSkillsLibrary: isLibrary,
+    isStudioSite,
+    wpCliCommand: isStudioSite ? "studio wp" : "wp",
     hasWpContentDir,
     hasPluginsDir,
     hasThemesDir,
@@ -567,6 +799,39 @@ function main() {
     },
   };
 
+  let wpContentReport = null;
+  const wpContentNotes = [];
+  if (hasWpContentDir) {
+    const { plugins, themes, truncated } = listWpContent(pluginsDir, themesDir);
+    wpContentReport = { plugins, themes, activeTheme: null };
+    if (isSite) {
+      if (setsCustomContentDir(repoRoot)) {
+        wpContentNotes.push(
+          "wp-config.php sets WP_CONTENT_DIR, so WordPress may load plugins and themes from another folder than wp-content. Find that folder before using wpContent or defaultTarget."
+        );
+      }
+      const muOwners = [];
+      for (const name of listDir(muPluginsDir)) {
+        const dir = path.join(muPluginsDir, name);
+        if (!existsDir(dir) || isAgentSkillsLibrary(dir)) continue;
+        const blocks = countBlocks(dir);
+        if (blocks.blockCount > 0) muOwners.push(`wp-content/mu-plugins/${name}`);
+        if (blocks.truncated) truncated.push(`mu-plugins/${name}`);
+      }
+      if (muOwners.length > 0) {
+        wpContentNotes.push(
+          `Must-use plugins that contain blocks, not listed in blocks.owners: ${muOwners.join(", ")}. Check whether one of them owns the work before using defaultTarget.`
+        );
+      }
+    }
+    if (truncated.length > 0) wpContentNotes.push(`Block counts may be too low, the scan hit its limit in: ${truncated.join(", ")}.`);
+    if (isSite) {
+      const { activeTheme, note } = askActiveTheme(repoRoot, themesDir, isStudioSite);
+      wpContentReport.activeTheme = activeTheme;
+      if (note) wpContentNotes.push(note);
+    }
+  }
+
   const recommendations = buildRecommendations({
     repoRoot,
     primaryKind: primary,
@@ -575,12 +840,16 @@ function main() {
     composerJson,
     tooling,
     signals,
+    hasMovedWpContent,
+    wpContent: wpContentReport,
+    wpContentNotes,
   });
 
   const report = {
     tool: { name: "detect_wp_project", version: TOOL_VERSION },
     project: { kind, primary, notes: [] },
     signals,
+    wpContent: wpContentReport,
     tooling,
     versions,
     recommendations,

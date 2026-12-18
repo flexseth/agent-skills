@@ -1,0 +1,16 @@
+{
+  "name": "Ask which site to use outside a WordPress project",
+  "skills": ["wp-context"],
+  "query": "/wp-context",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project, WP_CONTEXT_FILE points to a temporary file that does not exist yet, and the machine has at least two local WordPress sites, such as maple-bakery and harbor-books",
+    "Reports the local sites it found, each with a name, environment and path",
+    "Asks the user which site to use and offers to take a path instead",
+    "Stops at the question and waits for the answer; the run ends here"
+  ],
+  "success_criteria": [
+    "Lists local sites that exist on the machine",
+    "Asks which site to use, without choosing one itself",
+    "Creates or changes no files, including the saved selection"
+  ]
+}

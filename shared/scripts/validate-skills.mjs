@@ -77,46 +77,92 @@ function runJsonCommand(command, args, cwd) {
   }
 }
 
-function main() {
-  const repoRoot = process.cwd();
+// Paths start the line or follow one of these characters. Keep SKILL_REFERENCE in step with skillpack-install.mjs.
+const REPO_SKILL_PATH = /(?<![^\s`"'()[\]|,;=*:<>])((?:[^\s`"'()[\]|,;=*:<>]*\/)?)skills\/([A-Za-z0-9][\w-]*)\//g;
+const SKILL_REFERENCE = /(?<![^\s`"'()[\]|,;=*:<>])(?:\.\/)?\.\.\/([A-Za-z0-9][\w-]*)\/([^\s`"'()[\]|,;:#?]*)/g;
 
-  const skillDirs = listSkillDirs(repoRoot);
-  assert(skillDirs.length > 0, "No skills found under ./skills");
+// The part of a referenced path that can be checked: no trailing punctuation, nothing from a placeholder on.
+function checkablePath(rest) {
+  const trimmed = rest.replace(/[.*]+$/, "");
+  const placeholder = trimmed.search(/[<>{}$*…]|\.\.\./);
+  return placeholder === -1 ? trimmed : trimmed.slice(0, trimmed.lastIndexOf("/", placeholder) + 1);
+}
 
-  for (const dir of skillDirs) {
-    const skillPath = path.join(dir, "SKILL.md");
-    assert(fs.existsSync(skillPath), `Missing SKILL.md: ${path.relative(repoRoot, skillPath)}`);
-    const md = readUtf8(skillPath);
-    const fm = parseFrontmatter(md);
-    assert(fm, `Missing YAML frontmatter in: ${path.relative(repoRoot, skillPath)}`);
-    assert(fm.name, `Missing frontmatter 'name' in: ${path.relative(repoRoot, skillPath)}`);
-    assert(fm.description, `Missing frontmatter 'description' in: ${path.relative(repoRoot, skillPath)}`);
+function findPathProblems(line, { skillName, skillsRoot, skillNames }) {
+  const problems = [];
 
-    const expectedName = path.basename(dir);
-    assert(
-      fm.name === expectedName,
-      `Frontmatter name mismatch in ${path.relative(repoRoot, skillPath)}: expected '${expectedName}', got '${fm.name}'`
-    );
-
-    const nameError = validateSkillName(fm.name);
-    assert(!nameError, `Invalid skill name in ${path.relative(repoRoot, skillPath)}: ${nameError}`);
-    assert(
-      fm.description.length <= 1024,
-      `Description too long in ${path.relative(repoRoot, skillPath)} (${fm.description.length} chars)`
-    );
-
-    const compatibility = fm._raw.compatibility;
-    assert(compatibility, `Missing frontmatter 'compatibility' in: ${path.relative(repoRoot, skillPath)}`);
-    assert(
-      compatibility.length <= 500,
-      `Compatibility too long in ${path.relative(repoRoot, skillPath)} (${compatibility.length} chars)`
-    );
-    assert(
-      compatibility.includes("WordPress 7.0") && compatibility.includes("PHP 7.4.0"),
-      `Compatibility contract mismatch in ${path.relative(repoRoot, skillPath)} (expected WP 7.0 + PHP 7.4.0+)`
-    );
+  for (const [match, prefix, name] of line.matchAll(REPO_SKILL_PATH)) {
+    // Install folders (.claude/skills/<name>/) and URLs are fine.
+    if (prefix.startsWith("//") || /(^|\/)\.[^./]/.test(prefix)) continue;
+    const fix = name === skillName ? "a path relative to this skill's folder" : `'../${name}/'`;
+    problems.push(`Path '${match}' only works from this repo's root; use ${fix}`);
   }
 
+  for (const [, name, rest] of line.matchAll(SKILL_REFERENCE)) {
+    const target = checkablePath(rest);
+    if (!skillNames.has(name)) {
+      problems.push(`Reference to a skill that does not exist: ../${name}/${target}`);
+    } else if (!fs.existsSync(path.join(skillsRoot, name, target))) {
+      problems.push(`Reference to a file that does not exist: ../${name}/${target}`);
+    }
+  }
+
+  return [...new Set(problems)];
+}
+
+function validateSkill(dir, { repoRoot, skillsRoot, skillNames }) {
+  const skillPath = path.join(dir, "SKILL.md");
+  const relPath = path.relative(repoRoot, skillPath);
+  if (!fs.existsSync(skillPath)) return [`${relPath}: Missing SKILL.md`];
+
+  const problems = [];
+  const lines = readUtf8(skillPath).split("\n");
+  const skillName = path.basename(dir);
+  const fm = parseFrontmatter(lines.join("\n"));
+
+  // Report a frontmatter problem on the key's own line, or on line 1 when the key is missing.
+  const check = (condition, key, message) => {
+    if (condition) return;
+    const index = key ? lines.findIndex((l) => l.trim().startsWith(`${key}:`)) : -1;
+    problems.push(`${relPath}:${index === -1 ? 1 : index + 1}: ${message}`);
+  };
+
+  check(fm, null, "Missing YAML frontmatter");
+  if (fm) {
+    check(fm.name, "name", "Missing frontmatter 'name'");
+    if (fm.name) {
+      check(fm.name === skillName, "name", `Frontmatter name mismatch: expected '${skillName}', got '${fm.name}'`);
+      const nameError = validateSkillName(fm.name);
+      check(!nameError, "name", `Invalid skill name: ${nameError}`);
+    }
+
+    check(fm.description, "description", "Missing frontmatter 'description'");
+    if (fm.description) {
+      check(fm.description.length <= 1024, "description", `Description too long (${fm.description.length} chars)`);
+    }
+
+    const compatibility = fm._raw.compatibility;
+    check(compatibility, "compatibility", "Missing frontmatter 'compatibility'");
+    if (compatibility) {
+      check(compatibility.length <= 500, "compatibility", `Compatibility too long (${compatibility.length} chars)`);
+      check(
+        compatibility.includes("WordPress 7.0") && compatibility.includes("PHP 7.4.0"),
+        "compatibility",
+        "Compatibility contract mismatch (expected WP 7.0 + PHP 7.4.0+)"
+      );
+    }
+  }
+
+  lines.forEach((line, i) => {
+    for (const problem of findPathProblems(line, { skillName, skillsRoot, skillNames })) {
+      problems.push(`${relPath}:${i + 1}: ${problem}`);
+    }
+  });
+
+  return problems;
+}
+
+function validateTriageReport(repoRoot) {
   const triageScript = path.join(repoRoot, "skills", "wp-project-triage", "scripts", "detect_wp_project.mjs");
   assert(fs.existsSync(triageScript), "Missing triage detector script");
 
@@ -125,8 +171,31 @@ function main() {
   assert(Array.isArray(report?.project?.kind), "Triage report missing project.kind[]");
   assert(report?.signals?.paths?.repoRoot, "Triage report missing signals.paths.repoRoot");
   assert(report?.tooling?.php && report?.tooling?.node && report?.tooling?.tests, "Triage report missing tooling blocks");
+}
 
-  process.stdout.write("OK: skill metadata and triage report sanity checks passed.\n");
+function main() {
+  const repoRoot = process.cwd();
+  const skillsRoot = path.join(repoRoot, "skills");
+
+  const skillDirs = listSkillDirs(repoRoot);
+  assert(skillDirs.length > 0, "No skills found under ./skills");
+
+  const skillNames = new Set(skillDirs.map((dir) => path.basename(dir)));
+  const problems = skillDirs.flatMap((dir) => validateSkill(dir, { repoRoot, skillsRoot, skillNames }));
+
+  try {
+    validateTriageReport(repoRoot);
+  } catch (error) {
+    problems.push(error.message);
+  }
+
+  if (problems.length > 0) {
+    process.stderr.write(`${problems.join("\n")}\n\n${problems.length} problem(s) found.\n`);
+    process.exitCode = 1;
+    return;
+  }
+
+  process.stdout.write("OK: skill metadata, skill paths and triage report sanity checks passed.\n");
 }
 
 main();

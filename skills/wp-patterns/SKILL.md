@@ -35,14 +35,20 @@ compatibility: "Targets WordPress 7.0+ (PHP 7.4.0+). Filesystem-based agent with
 
 ## Procedure
 
-### 0) Triage and locate the pattern target
+### 0) Find where the work goes
 
-1. Run triage when working in a repository:
-   - `node skills/wp-project-triage/scripts/detect_wp_project.mjs`
-2. For block themes, locate the target theme root:
-   - `node skills/wp-block-themes/scripts/detect_block_themes.mjs`
-3. Confirm the pattern belongs in a theme `patterns/` directory or needs manual plugin registration.
-4. If multiple themes/plugins exist, scope all changes to the requested target.
+Script paths are relative to this skill's folder. `<project root>` is the user's current folder, or the folder they named.
+
+1. Run triage, unless the user only wants pattern markup and no files:
+   - `node ../wp-project-triage/scripts/detect_wp_project.mjs --root=<project root>`
+2. If `project.primary` is `unknown`, `signals.isAgentSkillsLibrary` is true, or the user named another site, **write nothing yet**. Follow `../wp-context/SKILL.md` to settle which site to use, then continue here with the root it selected. If that skill isn't installed, ask for the path to the site. Skip this only if the user explicitly asked for a new project in this folder.
+3. If the triage script is missing or fails, tell the user, then inspect by hand: core files, `wp-content/plugins/`, `wp-content/themes/`, existing `block.json` files and `package.json`.
+4. On a full site (`wp-site`), choose the target before changing code: the theme or plugin the user named, otherwise the active theme (`wpContent.activeTheme`). Never edit `wp-includes/` or `wp-admin/`. If the target is unclear, ask one question.
+5. For block themes, locate the target theme root:
+   - `node ../wp-block-themes/scripts/detect_block_themes.mjs --root=<project root>`
+6. Confirm the pattern belongs in a theme `patterns/` directory or needs manual plugin registration, and scope all changes to that target.
+
+Tell the user which target you chose, and about any step here that you skipped or could not run.
 
 If the user did not provide required inputs, infer only low-risk defaults. Ask before inventing a theme slug, text domain, asset path, custom post type, taxonomy, event date field, or theme-specific `preset`. If `theme.json` is missing or presets cannot be verified, use conservative core presets or ask before using theme-specific slugs.
 

@@ -24,8 +24,8 @@ Use this skill when working on PHPStan in a WordPress codebase, for example:
 ## Procedure
 
 ### 0) Discover PHPStan entrypoints (deterministic)
-1. Inspect PHPStan setup (config, baseline, scripts):
-   - `node skills/wp-phpstan/scripts/phpstan_inspect.mjs`
+1. Inspect PHPStan setup (config, baseline, scripts; the script path is relative to this skill's folder):
+   - `node scripts/phpstan_inspect.mjs --root=<project root>`
 
 Prefer the repo’s existing `composer` script (e.g. `composer run phpstan`) when present.
 

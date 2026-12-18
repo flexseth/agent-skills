@@ -1,6 +1,41 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const TOOL_VERSION = "0.1.0";
+
+function existsDir(p) {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+// The folder to inspect: --root=<path>, or the current folder.
+function getRepoRoot(argv) {
+  const arg = argv.find((a) => a === "--root" || a.startsWith("--root="));
+  if (arg === undefined) return process.cwd();
+
+  const value = arg.slice("--root=".length).trim();
+  // Shells often leave the ~ in --root=~/folder as it is.
+  const root = path.resolve(value.replace(/^~(?=$|[\\/])/, () => os.homedir()));
+  if (!value || !existsDir(root)) {
+    process.stderr.write(`--root needs an existing folder, written as --root=<path>. Got: ${arg}\n`);
+    process.exit(1);
+  }
+  return root;
+}
+
+function realPath(p) {
+  const full = path.resolve(p.replace(/^~(?=$|[\\/])/, () => os.homedir()));
+  try {
+    return fs.realpathSync.native(full);
+  } catch {
+    return full;
+  }
+}
 
 function parseArgs(argv) {
   const args = { path: null, url: null, allowRoot: false };
@@ -8,6 +43,16 @@ function parseArgs(argv) {
     if (a === "--allow-root") args.allowRoot = true;
     if (a.startsWith("--path=")) args.path = a.slice("--path=".length);
     if (a.startsWith("--url=")) args.url = a.slice("--url=".length);
+  }
+
+  // --root is another way to give --path. Without either, WP-CLI finds the site itself.
+  if (argv.some((a) => a === "--root" || a.startsWith("--root="))) {
+    const root = getRepoRoot(argv);
+    if (args.path !== null && realPath(args.path) !== realPath(root)) {
+      process.stderr.write(`--root and --path are different folders: ${root} and ${args.path}. Give only one.\n`);
+      process.exit(1);
+    }
+    args.path = root;
   }
   return args;
 }

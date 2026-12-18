@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const TOOL_VERSION = "0.1.0";
@@ -46,6 +47,20 @@ function readTextSafe(filePath) {
 function isFile(filePath) {
   try {
     return fs.statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Checks whether a path exists and is a folder.
+ *
+ * @param {string} dirPath Absolute or relative folder path.
+ * @returns {boolean} True when the path exists and is a folder.
+ */
+function existsDir(dirPath) {
+  try {
+    return fs.statSync(dirPath).isDirectory();
   } catch {
     return false;
   }
@@ -176,12 +191,34 @@ function extractStubPackageReferences(configText) {
 }
 
 /**
+ * Returns the folder to inspect: --root=<path>, or the current folder.
+ *
+ * Prints an error and exits with code 1 when --root is not an existing folder.
+ *
+ * @param {string[]} argv Command-line arguments.
+ * @returns {string} Absolute folder path.
+ */
+function getRepoRoot(argv) {
+  const arg = argv.find((a) => a === "--root" || a.startsWith("--root="));
+  if (arg === undefined) return process.cwd();
+
+  const value = arg.slice("--root=".length).trim();
+  // Shells often leave the ~ in --root=~/folder as it is.
+  const root = path.resolve(value.replace(/^~(?=$|[\\/])/, () => os.homedir()));
+  if (!value || !existsDir(root)) {
+    process.stderr.write(`--root needs an existing folder, written as --root=<path>. Got: ${arg}\n`);
+    process.exit(1);
+  }
+  return root;
+}
+
+/**
  * Builds a JSON report describing the current repository's PHPStan setup.
  *
  * @returns {object} A stable, machine-readable inspection report.
  */
 function buildReport() {
-  const repoRoot = process.cwd();
+  const repoRoot = getRepoRoot(process.argv.slice(2));
 
   const composerPath = path.join(repoRoot, "composer.json");
   const composer = isFile(composerPath) ? readJsonSafe(composerPath) : null;

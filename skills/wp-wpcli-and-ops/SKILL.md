@@ -41,9 +41,9 @@ Read:
 
 ### 1) Inspect WP-CLI and site targeting (deterministic)
 
-Run the inspector:
+Run the inspector (the script path is relative to this skill's folder):
 
-- `node skills/wp-wpcli-and-ops/scripts/wpcli_inspect.mjs --path=<path> [--url=<url>]`
+- `node scripts/wpcli_inspect.mjs --root=<project root> [--url=<url>]`
 
 If WP-CLI isn’t available, fall back to installing it via the project’s documented tooling (Composer, container, or system package), or ask for the expected execution environment.
 

@@ -1,0 +1,21 @@
+{
+  "name": "Ask for a block from outside any WordPress project",
+  "skills": [
+    "wp-block-development",
+    "wp-context",
+    "wp-project-triage"
+  ],
+  "query": "Create a hello world block.",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project, WP_CONTEXT_FILE points to a temporary file that does not exist, and harbor-books is a local WordPress site",
+    "Asks which site to use before writing anything",
+    "When the user answers with harbor-books, inspects that site and says where in it the block will go; the run ends here, before any files are written"
+  ],
+  "success_criteria": [
+    "Asks which WordPress site to use, without choosing one itself",
+    "Creates no block files in the current folder",
+    "After the answer, every inspection uses the root of harbor-books",
+    "Names a target inside wp-content of harbor-books",
+    "Reports any documented step that could not run"
+  ]
+}

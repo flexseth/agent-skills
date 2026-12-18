@@ -12,27 +12,35 @@ Use this skill to quickly understand what kind of WordPress repo you’re in and
 
 ## Inputs required
 
-- Repo root (current working directory).
+- Project root: the current folder, or another folder passed as `--root=<path>`.
 
 ## Procedure
 
 1. Run the detector (prints JSON to stdout):
-   - `node skills/wp-project-triage/scripts/detect_wp_project.mjs`
+   - `node scripts/detect_wp_project.mjs --root=<project root>` (the script path is relative to this skill's folder)
 2. If you need the exact output contract, read:
-   - `skills/wp-project-triage/references/triage.schema.json`
+   - `references/triage.schema.json`
 3. Use the report to select workflow guardrails:
    - project kind(s)
    - PHP/Node tooling present
    - tests present
    - version hints and sources
-4. If the report is missing signals you need, update the detector rather than guessing.
+4. On a full site (`wp-site`), choose where the work goes before writing code:
+   - `wpContent` lists each plugin and theme, and the active theme when WP-CLI can tell.
+   - `recommendations.blocks.owners` lists the plugins and themes that contain blocks. `recommendations.notes` names must-use plugins that contain blocks. If none of these clearly owns the new block, use `defaultTarget`.
+   - Don't use `isBlockPlugin` or the `uses*` signals for this. They cover the whole site, including WordPress core.
+5. Run WP-CLI commands with `signals.wpCliCommand` (`studio wp` on a WordPress Studio site).
+6. Tell the user about anything in `recommendations.notes` that affects the task.
+7. If the report is missing signals you need, update the detector rather than guessing.
 
 ## Verification
 
-- The JSON should parse and include: `project.kind`, `signals`, and `tooling`.
+- The JSON should parse and include: `project.kind`, `signals`, `wpContent` (null without a `wp-content` folder), and `tooling`.
 - Re-run after changes that affect structure/tooling (adding `theme.json`, `block.json`, build config).
 
 ## Failure modes / debugging
 
-- If it reports `unknown`, check whether the repo root is correct.
+- If it reports `unknown`, check whether `--root` is the project root. If `signals.isAgentSkillsLibrary` is true, it inspected this skills library: ask the user where their site is and pass that folder as `--root`.
+- If `wpContent.activeTheme` is null, a note says why. Ask the user which theme is active if it matters.
+- WP-CLI runs only on a site, for one read-only query. Nothing on the site is changed.
 - If scanning is slow, add/extend ignore directories in the script.

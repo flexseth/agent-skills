@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const DEFAULT_IGNORES = new Set([
@@ -96,8 +97,23 @@ function summarizeBlockJson(repoRoot, blockJsonPath) {
   };
 }
 
+// The folder to inspect: --root=<path>, or the current folder.
+function getRepoRoot(argv) {
+  const arg = argv.find((a) => a === "--root" || a.startsWith("--root="));
+  if (arg === undefined) return process.cwd();
+
+  const value = arg.slice("--root=".length).trim();
+  // Shells often leave the ~ in --root=~/folder as it is.
+  const root = path.resolve(value.replace(/^~(?=$|[\\/])/, () => os.homedir()));
+  if (!value || !existsDir(root)) {
+    process.stderr.write(`--root needs an existing folder, written as --root=<path>. Got: ${arg}\n`);
+    process.exit(1);
+  }
+  return root;
+}
+
 function main() {
-  const repoRoot = process.cwd();
+  const repoRoot = getRepoRoot(process.argv.slice(2));
 
   const { results: blockJsonFiles, truncated } = findFilesRecursive(repoRoot, (p) => path.basename(p) === "block.json", {
     maxFiles: 8000,
