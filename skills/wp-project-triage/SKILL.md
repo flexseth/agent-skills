@@ -27,7 +27,7 @@ Use this skill to quickly understand what kind of WordPress repo you’re in and
    - version hints and sources
 4. On a full site (`wp-site`), choose where the work goes before writing code:
    - `wpContent` lists each plugin and theme, and the active theme when WP-CLI can tell.
-   - `recommendations.blocks.owners` lists the plugins and themes that contain blocks. `recommendations.notes` names must-use plugins that contain blocks. If none of these clearly owns the new block, use `defaultTarget`.
+   - `recommendations.blocks.owners` lists the plugins and themes that contain blocks. `recommendations.notes` names must-use plugins that contain blocks. A plugin or theme the user named comes first, even if it has no blocks yet. Otherwise, if none of these clearly owns the new block, use `defaultTarget`.
    - Don't use `isBlockPlugin` or the `uses*` signals for this. They cover the whole site, including WordPress core.
 5. Run WP-CLI commands with `signals.wpCliCommand` (`studio wp` on a WordPress Studio site).
 6. Tell the user about anything in `recommendations.notes` that affects the task.
