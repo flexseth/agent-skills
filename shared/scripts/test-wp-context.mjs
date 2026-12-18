@@ -26,7 +26,11 @@ function sandbox() {
 }
 
 function run(box, ...args) {
-  const result = spawnSync(process.execPath, [SCRIPT, ...args], { env: box.env, encoding: "utf8", cwd: box.home });
+  return runIn(box, box.home, ...args);
+}
+
+function runIn(box, cwd, ...args) {
+  const result = spawnSync(process.execPath, [SCRIPT, ...args], { env: box.env, encoding: "utf8", cwd });
   return { status: result.status, stderr: result.stderr, json: result.status === 0 ? JSON.parse(result.stdout) : null };
 }
 
@@ -282,4 +286,21 @@ test("review 2, finding 7: a link to a repo subfolder keeps the shared repo", ()
     const forgotten = run(box, "forget", "--context=" + set.json.current.id);
     assert.equal(forgotten.status, 0, forgotten.stderr);
   }
+});
+
+test("review 2, finding 8: forget takes a path relative to the working folder", () => {
+  const box = sandbox();
+  select(box, "alpha");
+  makeSite(box, "beta");
+  const sites = path.join(box.home, "sites");
+  for (const [cwd, query] of [[box.home, "sites/beta"], [box.home, "./sites/beta"], [sites, "./beta"], [sites, "../sites/beta"]]) {
+    const set = run(box, "set", "--path=sites/beta", "--site=beta", "--environment=web-root", "--inferred-from=flag");
+    assert.equal(set.status, 0, set.stderr);
+    const forgotten = runIn(box, cwd, "forget", "--context=" + query);
+    assert.equal(forgotten.status, 0, query + ": " + forgotten.stderr);
+    assert.equal(forgotten.json.forgotten.id, set.json.current.id);
+  }
+  const byName = runIn(box, sites, "forget", "--context=alpha");
+  assert.equal(byName.status, 0, byName.stderr);
+  assert.equal(byName.json.forgotten.site, "alpha");
 });

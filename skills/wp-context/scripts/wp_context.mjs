@@ -325,7 +325,9 @@ function describe(state, context, client) {
 
 function findContexts(state, query) {
   const wanted = query.trim();
-  const asPath = path.isAbsolute(expandHome(wanted)) ? path.resolve(expandHome(wanted)) : null;
+  // Only a query that looks like a path is one, so a folder in the working folder can't take a name's place.
+  const looksLikePath = path.isAbsolute(wanted) || wanted.includes("/") || wanted.includes(path.sep) || /^[.~]/.test(wanted);
+  const asPath = looksLikePath ? path.resolve(expandHome(wanted)) : null;
   // Saved paths have their links resolved, so resolve the query too.
   const realPath = asPath ? realOrNull(asPath) : null;
   const exact = state.contexts.filter((c) => c.id === wanted || (asPath && (c.path === asPath || c.path === realPath)));
