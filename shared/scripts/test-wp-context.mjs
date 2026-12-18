@@ -317,3 +317,62 @@ test("review 2, finding 9: save with an empty --context fails instead of using t
   assert.equal(plain.status, 0, plain.stderr);
   assert.equal(plain.json.waypoint.context, id);
 });
+
+test("review 2, finding 2: a waypoint keeps the site it was saved under", () => {
+  const box = sandbox();
+  const a = makeSite(box, "alpha");
+  const b = makeSite(box, "beta");
+  const { repo, link } = linkedRepo(box, a, "my-plugin");
+  const linkB = path.join(b, "wp-content", "plugins", "my-plugin");
+  fs.symlinkSync(repo, linkB);
+  const setA = run(box, "set", "--path=" + a, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--worktree=" + link);
+  assert.equal(setA.status, 0, setA.stderr);
+  const setB = run(box, "set", "--path=" + b, "--site=beta", "--environment=web-root", "--inferred-from=flag", "--worktree=" + linkB);
+  assert.equal(setB.status, 0, setB.stderr);
+  const id = setA.json.current.id;
+  assert.equal(setB.json.current.id, id);
+  const latest = () => run(box, "list").json.contexts.find((c) => c.id === id).latestWaypoint;
+
+  const onA = run(box, "save", "--context=" + id, "--site=alpha", "--site-path=" + a, "--note=on A");
+  assert.equal(onA.status, 0, onA.stderr);
+  assert.equal(onA.json.waypoint.site, "alpha");
+  assert.equal(onA.json.waypoint.sitePath, setA.json.current.sitePath);
+  assert.equal(latest().site, "alpha");
+  assert.equal(latest().sitePath, setA.json.current.sitePath);
+  assert.equal(latest().siteAvailable, true);
+
+  const onB = run(box, "save", "--context=" + id, "--site=beta", "--site-path=" + b, "--note=on B");
+  assert.equal(onB.status, 0, onB.stderr);
+  assert.equal(latest().site, "beta");
+  assert.equal(latest().sitePath, setB.json.current.sitePath);
+
+  const again = run(box, "set", "--path=" + a, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--worktree=" + link);
+  assert.equal(again.status, 0, again.stderr);
+  const plain = run(box, "save", "--context=" + id, "--note=plain");
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.json.waypoint.site, "alpha");
+  assert.equal(plain.json.waypoint.sitePath, setA.json.current.sitePath);
+
+  for (const option of ["--site=alpha", "--site-path=" + a]) {
+    const half = run(box, "save", "--context=" + id, option, "--note=half");
+    assert.equal(half.status, 1);
+    assert.match(half.stderr, /--site and --site-path/);
+  }
+
+  // A waypoint saved before these fields shows its context's site.
+  const state = JSON.parse(fs.readFileSync(box.file, "utf8"));
+  const last = state.waypoints.at(-1);
+  delete last.site;
+  delete last.sitePath;
+  fs.writeFileSync(box.file, JSON.stringify(state));
+  assert.equal(latest().site, "alpha");
+  assert.equal(latest().sitePath, setA.json.current.sitePath);
+
+  fs.rmSync(b, { recursive: true, force: true });
+  const onGone = run(box, "save", "--context=" + id, "--site=beta", "--site-path=" + b, "--note=gone");
+  assert.equal(onGone.status, 0, onGone.stderr);
+  assert.equal(onGone.json.waypoint.sitePath, b);
+  assert.equal(latest().siteAvailable, false);
+  const listed = run(box, "list").json.contexts.find((c) => c.id === id);
+  assert.equal(listed.available, true);
+});

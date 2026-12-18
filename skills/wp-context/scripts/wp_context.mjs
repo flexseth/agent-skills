@@ -34,7 +34,7 @@ const COMMANDS = {
   list: ["session"],
   history: ["limit"],
   set: ["path", "site", "environment", "inferred-from", "worktree", "session"],
-  save: ["note", "job", "context", "session"],
+  save: ["note", "job", "context", "site", "site-path", "session"],
   clear: ["session"],
   forget: ["context", "session"],
 };
@@ -56,8 +56,9 @@ const HELP = [
   "              inferred-from: " + INFERRED_FROM.join(" or "),
   "            Add --worktree=<folder> to select the git worktree holding that folder, on that site.",
   "            The folder must be in the site, or already saved as one of its contexts.",
-  "  save      Save a waypoint: --note=<text> [--job=<text>] [--context=<id>].",
-  "            Without --context, it goes on the current context.",
+  "  save      Save a waypoint: --note=<text> [--job=<text>] [--context=<id>] [--site=<name> --site-path=<folder>].",
+  "            Without --context, it goes on the current context. --site and --site-path name the site",
+  "            the work was done on; without them, the waypoint gets its context's site.",
   "  clear     Unset the current context. Saved contexts are kept.",
   "  forget    Remove a saved context and its waypoints: --context=<id, path or name>.",
   "",
@@ -305,6 +306,9 @@ function byRecent(a, b) {
 function describe(state, context, client) {
   const waypoints = state.waypoints.filter((w) => w.context === context.id);
   const latest = waypoints.at(-1) || null;
+  // Waypoints saved before they recorded their site get the context's.
+  const own = latest && isText(latest.site) && isText(latest.sitePath);
+  const waypointSite = latest && (own ? { site: latest.site, sitePath: latest.sitePath } : { site: context.site, sitePath: context.sitePath });
   const pathAvailable = existsDir(context.path);
   const siteAvailable = existsDir(context.sitePath);
   // The branch is still reported when only the site is gone.
@@ -317,6 +321,8 @@ function describe(state, context, client) {
     waypoints: waypoints.length,
     latestWaypoint: latest && {
       ...latest,
+      ...waypointSite,
+      siteAvailable: existsDir(waypointSite.sitePath),
       resume: resumeCommand(latest.client, latest.cwd),
       fromOtherSession: Boolean(latest.client && latest.client.session && latest.client.session !== client.session),
     },
@@ -449,6 +455,8 @@ function set(file, options, client) {
 function save(file, options, client) {
   if (!options.note || !options.note.trim()) throw new Error("save needs --note=<text>.");
   if (options.context === "") throw new Error("--context needs a context id.");
+  if ((options.site === undefined) !== (options["site-path"] === undefined)) throw new Error("Pass --site and --site-path together, or neither.");
+  if (options.site === "" || options["site-path"] === "") throw new Error("Missing a value for --site or --site-path.");
   const state = readForWrite(file);
   // A session passes the context it selected, because another session may have changed the current one since.
   const id = options.context ?? state.current;
@@ -457,12 +465,16 @@ function save(file, options, client) {
   if (!context) throw new Error("No context is current. Select one with set first.");
   const stamp = now();
   const branch = existsDir(context.path) ? branchOf(context.path) : null;
+  // One worktree can be used from several sites, and the context holds only the latest, so the waypoint records its own.
+  const sitePath = options["site-path"] && path.resolve(expandHome(options["site-path"]));
+  const site = sitePath ? { site: options.site, sitePath: realOrNull(sitePath) || sitePath } : { site: context.site, sitePath: context.sitePath };
   const waypoint = {
     id: "w-" + crypto.createHash("sha256").update(context.id + stamp + options.note).digest("hex").slice(0, 10),
     context: context.id,
     at: stamp,
     note: options.note.trim(),
     job: options.job ? options.job.trim() : null,
+    ...site,
     branch,
     cwd: process.cwd(),
     client,
