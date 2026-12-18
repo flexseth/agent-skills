@@ -144,6 +144,31 @@ test("finding 3: show reports the total next to the four recent contexts", () =>
   assert.equal(shown.json.recent.length, 4);
 });
 
+test("finding 6: a worktree context whose site folder is gone is not available", () => {
+  const box = sandbox();
+  const site = makeSite(box, "alpha");
+  const repo = path.join(box.home, "repos", "my-plugin");
+  fs.mkdirSync(repo, { recursive: true });
+  const init = spawnSync("git", ["init", "-q", repo], { env: box.env, encoding: "utf8" });
+  assert.equal(init.status, 0, init.stderr);
+  const link = path.join(site, "wp-content", "plugins", "my-plugin");
+  fs.symlinkSync(repo, link);
+  const set = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--worktree=" + link);
+  assert.equal(set.status, 0, set.stderr);
+  assert.equal(set.json.current.kind, "worktree");
+  const id = set.json.current.id;
+  fs.rmSync(site, { recursive: true, force: true });
+  const listed = run(box, "list").json;
+  const context = listed.contexts.find((c) => c.id === id);
+  assert.equal(context.available, false);
+  assert.equal(context.siteAvailable, false);
+  const shown = run(box, "show").json;
+  assert.equal(shown.current, null);
+  assert.match(shown.notes.join(" "), /root of the current context is gone/);
+  assert.ok(shown.notes.join(" ").includes(set.json.current.sitePath));
+  assert.ok(shown.notes.join(" ").includes(set.json.current.path));
+});
+
 // Finding 4 is SKILL.md and welcome.md wording, checked by reading.
 test("finding 5: set refuses a plugin folder that doesn't exist yet", () => {
   const box = sandbox();

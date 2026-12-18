@@ -297,12 +297,14 @@ function byRecent(a, b) {
 function describe(state, context, client) {
   const waypoints = state.waypoints.filter((w) => w.context === context.id);
   const latest = waypoints.at(-1) || null;
-  const available = existsDir(context.path);
-  const branchNow = available && context.kind === "worktree" ? git(context.path, ["rev-parse", "--abbrev-ref", "HEAD"]) : null;
+  const pathAvailable = existsDir(context.path);
+  const siteAvailable = existsDir(context.sitePath);
+  // The branch is still reported when only the site is gone.
+  const branchNow = pathAvailable && context.kind === "worktree" ? git(context.path, ["rev-parse", "--abbrev-ref", "HEAD"]) : null;
   return {
     ...context,
-    available,
-    siteAvailable: existsDir(context.sitePath),
+    available: pathAvailable && siteAvailable,
+    siteAvailable,
     branchNow,
     waypoints: waypoints.length,
     latestWaypoint: latest && {
@@ -344,6 +346,8 @@ function show(file, options, client) {
       current = described;
     } else if (described.kind === "worktree" && described.siteAvailable) {
       notes.push("The worktree folder of the current context is gone: " + saved.path + ". Its site, " + saved.site + ", is still at " + saved.sitePath + ".");
+    } else if (described.kind === "worktree" && existsDir(saved.path)) {
+      notes.push("The root of the current context is gone: " + saved.sitePath + ". Its worktree is still at " + saved.path + ".");
     } else {
       notes.push("The folder of the current context is not available, so it was ignored: " + saved.path);
     }
