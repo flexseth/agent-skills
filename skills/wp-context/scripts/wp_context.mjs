@@ -296,7 +296,7 @@ function readLegacy(file) {
 // Holds a lock file while the state is read, changed and written, so that two sessions writing at once
 // can't drop each other's changes. A lock older than 30 seconds was left by a process that died.
 function withLock(file, fn) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const lock = file + ".lock";
   const deadline = Date.now() + 5000;
   for (;;) {
@@ -334,7 +334,7 @@ function readForWrite(file) {
   }
 }
 
-// Writes a temporary file and renames it, so a reader never sees half a file.
+// Writes a temporary file and renames it, so a reader never sees half a file. Only the user can read it.
 function writeState(file, state) {
   state.history = state.history.slice(-HISTORY_LIMIT);
   const kept = [];
@@ -342,9 +342,11 @@ function writeState(file, state) {
     kept.push(...state.waypoints.filter((w) => w.context === context.id).slice(-WAYPOINTS_PER_CONTEXT));
   }
   state.waypoints = kept.sort((a, b) => a.at.localeCompare(b.at));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temp = file + "." + process.pid + ".tmp";
-  fs.writeFileSync(temp, JSON.stringify(state, null, 2) + "\n");
+  // A leftover temp file could keep looser permissions, so start from a new one.
+  fs.rmSync(temp, { force: true });
+  fs.writeFileSync(temp, JSON.stringify(state, null, 2) + "\n", { mode: 0o600, flag: "wx" });
   fs.renameSync(temp, file);
 }
 
