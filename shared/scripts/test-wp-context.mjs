@@ -180,3 +180,25 @@ test("finding 5: set refuses a plugin folder that doesn't exist yet", () => {
   assert.equal(set.status, 1);
   assert.match(set.stderr, /--worktree is not an existing folder/);
 });
+
+test("review 2, finding 1: a 0.1.0 file with an object as current is refused and left unchanged", () => {
+  const box = sandbox();
+  const site = makeSite(box, "alpha");
+  fs.mkdirSync(path.dirname(box.file), { mode: 0o700 });
+  const old = JSON.stringify({ version: 1, current: { site: "alpha", path: site, environment: "web-root", inferredFrom: "flag" } }) + "\n";
+  fs.writeFileSync(box.file, old);
+  const shown = run(box, "show");
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.equal(shown.json.current, null);
+  assert.match(shown.json.notes.join(" "), /0\.1\.0/);
+  const set = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag");
+  assert.equal(set.status, 1);
+  assert.match(set.stderr, /left unchanged/);
+  assert.equal(fs.readFileSync(box.file, "utf8"), old);
+  fs.writeFileSync(box.file, JSON.stringify({ version: 1, current: null }) + "\n");
+  const empty = run(box, "show");
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.equal(empty.json.current, null);
+  assert.equal(empty.json.total, 0);
+  assert.match(empty.json.notes.join(" "), /No context is current/);
+});

@@ -227,6 +227,9 @@ function readState(file) {
     const found = state.version === undefined ? "has no version" : "has version " + JSON.stringify(state.version);
     throw new Error(file + " " + found + "; this script reads only version " + STATE_VERSION + ".");
   }
+  if (state.current !== undefined && state.current !== null && typeof state.current !== "string") {
+    throw new Error(file + " looks like a file from version 0.1.0, since its current selection is an object; this script reads only the new format.");
+  }
   return cleanState(state);
 }
 
