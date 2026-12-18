@@ -66,7 +66,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
    - If there is a task, continue with the matching domain skill and pass it the same `--root=<path>`. This triage result still counts there, so don't run it again.
 
 5. **Follow the work.** Only for a root saved in step 4. A root that came from step 2 isn't saved, so skip this step and don't offer a waypoint.
-   - Once you know which plugin or theme folder the work goes in, and before writing to it, run `set` again with the same `--path`, `--site`, `--environment` and `--inferred-from` as in step 4, plus `--worktree=<that folder>`. Pass the folder as it sits in the site, such as `<root>/wp-content/plugins/<name>`. The script records the git worktree holding it, or keeps the site when it isn't in git, and refuses a folder outside the site. Keep the new `current.id`.
+   - Once the plugin or theme folder the work goes in exists, and before changing it, run `set` again with the same `--path`, `--site`, `--environment` and `--inferred-from` as in step 4, plus `--worktree=<that folder>`. Pass the folder as it sits in the site, such as `<root>/wp-content/plugins/<name>`. The script records the git worktree holding it, or keeps the site when it isn't in git, and refuses a folder outside the site. Keep the new `current.id`. For a new plugin or theme, scaffold it under the site context first, then run `set` before any further edits.
    - When the task is done, ask once whether to save a waypoint, suggesting a one-line note. Save it only if the user says yes, with `save --context=<id> --note=<note>` and this session's latest `current.id`.
 
 ## Verification
