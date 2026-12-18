@@ -330,6 +330,54 @@ function isListedStudioSite(repoRoot) {
   }
 }
 
+// The plugin and theme folders that a wp-env project maps into WordPress, from .wp-env.json and
+// .wp-env.override.json, or null when it maps none. Sources that aren't local folders, such as
+// GitHub repos and zip URLs, are skipped, and so is the project root, which triage already describes.
+function readWpEnvFolders(repoRoot) {
+  const found = { plugins: new Set(), themes: new Set() };
+  const addSource = (type, source) => {
+    if (typeof source !== "string" || !/^(?:\.|~[\\/]|\/|[A-Za-z]:[\\/])/.test(source)) return;
+    const full = path.resolve(repoRoot, source.replace(/^~(?=[\\/])/, () => os.homedir()));
+    if (full !== repoRoot && existsDir(full)) found[type].add(full);
+  };
+  const addConfig = (config) => {
+    if (!config || typeof config !== "object") return;
+    for (const source of Array.isArray(config.plugins) ? config.plugins : []) addSource("plugins", source);
+    for (const source of Array.isArray(config.themes) ? config.themes : []) addSource("themes", source);
+    for (const [target, source] of Object.entries(config.mappings ?? {})) {
+      if (/^wp-content\/(?:mu-)?plugins\/[^/]+\/?$/.test(target)) addSource("plugins", source);
+      else if (/^wp-content\/themes\/[^/]+\/?$/.test(target)) addSource("themes", source);
+    }
+  };
+  for (const name of [".wp-env.json", ".wp-env.override.json"]) {
+    let config = null;
+    try {
+      config = JSON.parse(readFileSafe(path.join(repoRoot, name)) ?? "null");
+    } catch {
+      continue;
+    }
+    addConfig(config);
+    for (const env of Object.values(config?.env ?? {})) addConfig(env);
+  }
+  if (found.plugins.size === 0 && found.themes.size === 0) return null;
+
+  const shown = (dir) => {
+    const rel = path.relative(repoRoot, dir);
+    return isInsideFolder(dir, repoRoot) ? rel : dir;
+  };
+  const describe = (dir, name) => ({ path: shown(dir), name: name || path.basename(dir), blockCount: countBlocks(dir).blockCount });
+  const pluginName = (dir) =>
+    listDir(dir)
+      .filter((file) => file.toLowerCase().endsWith(".php"))
+      .map((file) => readHeader(path.join(dir, file), "Plugin Name"))
+      .find(Boolean);
+  const byPath = (a, b) => a.path.localeCompare(b.path, "en");
+  return {
+    plugins: [...found.plugins].map((dir) => describe(dir, pluginName(dir))).sort(byPath),
+    themes: [...found.themes].map((dir) => describe(dir, readHeader(path.join(dir, "style.css"), "Theme Name"))).sort(byPath),
+  };
+}
+
 function isCoreDevCheckout(dir) {
   return (
     existsDir(path.join(dir, "src", "wp-includes")) &&
@@ -486,7 +534,7 @@ function detectConfigConstants(repoRoot) {
   };
 }
 
-function detectKinds(repoRoot, signals) {
+function detectKinds(repoRoot, signals, wpEnv) {
   if (signals.isAgentSkillsLibrary) return { kind: ["unknown"], primary: "unknown" };
 
   const kinds = new Set();
@@ -498,6 +546,8 @@ function detectKinds(repoRoot, signals) {
   if (signals.detectedPluginName) kinds.add(signals.isBlockPlugin ? "wp-block-plugin" : "wp-plugin");
   if (signals.hasMuPluginsDir) kinds.add("wp-mu-plugin");
 
+  // A wp-env project with no plugin or theme of its own at the root.
+  if (kinds.size === 0 && wpEnv) kinds.add("wp-env");
   if (kinds.size === 0) kinds.add("unknown");
 
   const priority = [
@@ -509,6 +559,7 @@ function detectKinds(repoRoot, signals) {
     "wp-theme",
     "wp-mu-plugin",
     "wp-plugin",
+    "wp-env",
     "unknown",
   ];
   let primary = "unknown";
@@ -871,7 +922,8 @@ function main() {
     scanTruncated,
   };
 
-  const { kind, primary } = detectKinds(repoRoot, signals);
+  const wpEnv = readWpEnvFolders(repoRoot);
+  const { kind, primary } = detectKinds(repoRoot, signals, wpEnv);
 
   const versions = {
     wordpress: {
@@ -955,6 +1007,7 @@ function main() {
     project: { kind, primary, notes: [] },
     signals,
     wpContent: wpContentReport,
+    wpEnv,
     tooling,
     versions,
     recommendations,

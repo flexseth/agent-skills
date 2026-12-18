@@ -29,9 +29,10 @@ Use this skill to quickly understand what kind of WordPress repo you’re in and
    - `wpContent` lists each plugin and theme, and the active theme when WP-CLI can tell.
    - `recommendations.blocks.owners` lists the plugins and themes that contain blocks. `recommendations.notes` names must-use plugins that contain blocks. A plugin or theme the user named comes first, even if it has no blocks yet. Otherwise, if none of these clearly owns the new block, use `defaultTarget`.
    - Don't use `isBlockPlugin` or the `uses*` signals for this. They cover the whole site, including WordPress core.
-5. Run WP-CLI commands with `signals.wpCliCommand` (`studio wp` on a WordPress Studio site).
-6. Tell the user about anything in `recommendations.notes` that affects the task.
-7. If the report is missing signals you need, update the detector rather than guessing.
+5. In a wp-env project (`wp-env`), `wpEnv.plugins` and `wpEnv.themes` list the folders that `.wp-env.json` maps into WordPress. The work goes in one of them.
+6. Run WP-CLI commands with `signals.wpCliCommand` (`studio wp` on a WordPress Studio site).
+7. Tell the user about anything in `recommendations.notes` that affects the task.
+8. If the report is missing signals you need, update the detector rather than guessing.
 
 ## Verification
 

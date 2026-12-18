@@ -32,7 +32,7 @@ Script paths are relative to this skill's folder. `<project root>` is the user's
    - `node ../wp-project-triage/scripts/detect_wp_project.mjs --root=<project root>`
 2. If `project.primary` is `unknown`, `signals.isAgentSkillsLibrary` is true, or the user named another site, **write nothing yet**. Follow `../wp-context/SKILL.md` to settle which site to use, then continue here with the root it selected. If that skill isn't installed, ask for the path to the site. Skip this only if the user explicitly asked for a new project in this folder.
 3. If the triage script is missing or fails, tell the user, then inspect by hand: core files, `wp-content/plugins/`, `wp-content/themes/`, existing `block.json` files and `package.json`.
-4. On a full site (`wp-site`), choose the target before changing code: the theme the user named, otherwise the active theme (`wpContent.activeTheme`). Confirm with the user before changing a theme that gets updates from its author. Never edit `wp-includes/` or `wp-admin/`. If the target is unclear, ask one question.
+4. On a full site (`wp-site`), choose the target before changing code: the theme the user named, otherwise the active theme (`wpContent.activeTheme`). Confirm with the user before changing a theme that gets updates from its author. Never edit `wp-includes/` or `wp-admin/`. If the target is unclear, ask one question. In a wp-env project (`wp-env`), the target is one of the folders listed in `wpEnv`: the one the user named, otherwise the one that clearly owns the work. If none fits, ask.
 5. Detect theme roots + key folders:
    - `node scripts/detect_block_themes.mjs --root=<project root>`
 6. If multiple themes exist, pick one and scope all changes to that theme root.
