@@ -307,6 +307,29 @@ function askActiveTheme(repoRoot, themesDir, isStudioSite) {
   return slug ? { activeTheme: slug, note: null } : unknown(`${command} did not name a theme in wp-content/themes`);
 }
 
+function isInsideFolder(child, parent) {
+  const rel = path.relative(parent, child);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+// True when Studio knows this folder as one of its sites. Studio's config also holds each site's admin password,
+// so read only the paths.
+function isListedStudioSite(repoRoot) {
+  try {
+    const config = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".studio", "config.json"), "utf8"));
+    const target = fs.realpathSync(repoRoot);
+    return (Array.isArray(config?.sites) ? config.sites : []).some((site) => {
+      try {
+        return typeof site?.path === "string" && fs.realpathSync(site.path) === target;
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
 function isCoreDevCheckout(dir) {
   return (
     existsDir(path.join(dir, "src", "wp-includes")) &&
@@ -748,7 +771,13 @@ function main() {
   const hasSqliteDropin = /SQLITE_DB_DROPIN_VERSION|Plugin Name:\s*SQLite/i.test(
     readFileSafe(path.join(wpContentRoot, "db.php")) ?? ""
   );
-  const isStudioSite = isSite && (existsFile(path.join(repoRoot, "STUDIO.md")) || hasSqliteDropin);
+  // Other tools also use the SQLite drop-in, so on its own it counts only in Studio's default sites folder.
+  const isStudioSite =
+    isSite &&
+    (existsFile(path.join(repoRoot, "STUDIO.md")) ||
+      existsFile(path.join(muPluginsDir, "99-studio-loader.php")) ||
+      isListedStudioSite(repoRoot) ||
+      (hasSqliteDropin && isInsideFolder(repoRoot, path.join(os.homedir(), "Studio"))));
 
   const phpunitXml = [];
   for (const candidate of ["phpunit.xml", "phpunit.xml.dist"]) {
