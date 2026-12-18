@@ -266,10 +266,12 @@ function askActiveTheme(repoRoot, themesDir, isStudioSite) {
   const command = isStudioSite ? "studio wp" : "wp";
   const args = ["option", "get", "stylesheet", "--skip-plugins", "--skip-themes"];
   const options = { encoding: "utf8", timeout: 10000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] };
-  // wp runs outside the site, so that a wp-cli.yml there cannot send the command to a remote server.
+  // WP-CLI loads a wp-cli.yml from the folder it runs in and every folder above it. wp runs from the home folder:
+  // in the site, that file could send the command to a remote server, and in a shared temp folder such as /tmp,
+  // another user could add one that runs their PHP.
   const result = isStudioSite
     ? spawnSync("studio", ["wp", ...args], { ...options, cwd: repoRoot })
-    : spawnSync("wp", [...args, `--path=${repoRoot}`], { ...options, cwd: os.tmpdir() });
+    : spawnSync("wp", [...args, `--path=${repoRoot}`], { ...options, cwd: os.homedir() });
 
   if (result.error?.code === "ENOENT") return unknown(`${command} is not installed`);
   if (result.error?.code === "ETIMEDOUT") return unknown(`${command} took too long`);
