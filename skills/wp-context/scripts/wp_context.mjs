@@ -230,7 +230,7 @@ function readState(file) {
 }
 
 // Holds a lock file while the state is read, changed and written, so that two sessions writing at once
-// can't drop each other's changes. A lock older than 30 seconds was left by a process that died.
+// can't drop each other's changes. A lock is never taken over: one left by a crash is deleted by hand.
 function withLock(file, fn) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const lock = file + ".lock";
@@ -241,14 +241,6 @@ function withLock(file, fn) {
       break;
     } catch (err) {
       if (err.code !== "EEXIST") throw new Error("Could not lock " + file + ": " + err.message);
-    }
-    try {
-      if (Date.now() - fs.statSync(lock).mtimeMs > 30000) {
-        fs.rmSync(lock, { force: true });
-        continue;
-      }
-    } catch {
-      continue;
     }
     if (Date.now() > deadline) {
       throw new Error(file + " is locked by another session. Try again, or delete " + lock + " if no session is using it.");
