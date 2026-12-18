@@ -45,3 +45,8 @@ Use this skill to quickly understand what kind of WordPress repo you’re in and
 - If `wpContent.activeTheme` is null, a note says why. Ask the user which theme is active if it matters.
 - On a full site, triage asks WP-CLI which theme is active (`wp option get stylesheet`). The query only reads, but WP-CLI has to load WordPress to answer it, so the site's `wp-config.php`, drop-ins and must-use plugins run, and they can change files or the database. It doesn't ask on a multisite network, where each site can have its own theme.
 - If scanning is slow, add/extend ignore directories in the script.
+
+## Escalation
+
+- If triage could not inspect the folder the user named, because `signals.paths.repoRoot` is a different folder, say so and ask for the right path. Don't continue with the other folder.
+- If the report contradicts what the user says about the project, such as its active theme or WordPress version, ask before relying on either.
