@@ -366,14 +366,14 @@ function setsCustomContentDir(repoRoot) {
   return !(isDefault && path.dirname(config) === repoRoot);
 }
 
+// A core development checkout keeps its version.php under src/.
 function guessWpCoreVersionFromCheckout(repoRoot) {
-  const versionPhp = path.join(repoRoot, "wp-includes", "version.php");
-  if (!existsFile(versionPhp)) return { value: null, source: null };
-  const contents = readFileSafe(versionPhp, 64 * 1024);
+  const source = ["wp-includes/version.php", "src/wp-includes/version.php"].find((p) => existsFile(path.join(repoRoot, p)));
+  if (!source) return { value: null, source: null };
+  const contents = readFileSafe(path.join(repoRoot, source), 64 * 1024);
   if (!contents) return { value: null, source: null };
   const match = contents.match(/\$wp_version\s*=\s*'([^']+)'/);
-  if (!match) return { value: null, source: "wp-includes/version.php" };
-  return { value: match[1], source: "wp-includes/version.php" };
+  return { value: match ? match[1] : null, source };
 }
 
 function guessGutenbergVersion(repoRoot) {
