@@ -40,7 +40,7 @@ In what you tell the user, write `/wp-context` in Claude Code and `$wp-context` 
 For these commands, run the script, report the result and any `notes`, and stop:
 
 - `show`: `node scripts/wp_context.mjs show`. Report `current`, then `recent`, each with its latest waypoint note and when it was saved.
-- `save <note>`: `node scripts/wp_context.mjs save --note=<note>`, adding `--job=<what the work was>` when you know it.
+- `save <note>`: `node scripts/wp_context.mjs save --note=<note>`, adding `--context=<id>` when this session selected a context in step 4 or 5, and `--job=<what the work was>` when you know it.
 - `clear`: `node scripts/wp_context.mjs clear`.
 - `forget <name>`: run `list`, confirm with the user which context they mean, then `node scripts/wp_context.mjs forget --context=<id>`.
 
@@ -60,14 +60,14 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
    - Compare `signals.paths.repoRoot` in the output with the selected root, resolving symlinks. If they differ, triage inspected another folder. Tell the user it could not inspect the selected site, do not save the selection, do not write to the project, and stop.
    - If a note says the WordPress core files have no `wp-content` folder, the root is still a site. Save it as below, and ask where its content folder is before writing anything.
    - Otherwise, if `project.primary` is `unknown`, or the root doesn't suit the requested work, say so. For the saved site, go to step 3 and offer the list. If not, ask for a different path and wait.
-   - If the user chose this root in step 1 or 3, select it: `node scripts/wp_context.mjs set --path=<path> --site=<name> --environment=<environment> --inferred-from=<flag|prompt-user>`. Use `flag` when the request named the site or path, and `prompt-user` when the user answered your question. For a saved worktree context, add `--worktree=<its path>`. Do not save a root that came from step 2.
+   - If the user chose this root in step 1 or 3, select it: `node scripts/wp_context.mjs set --path=<path> --site=<name> --environment=<environment> --inferred-from=<flag|prompt-user>`. Use `flag` when the request named the site or path, and `prompt-user` when the user answered your question. For a saved worktree context, add `--worktree=<its path>`. Do not save a root that came from step 2. Keep `current.id` from the output: it is this session's context.
      - Take the name and environment from the matching `sites` entry. For a path not listed there, use the folder name and the first environment that fits: `wp-env` if the folder has a `.wp-env.json`, the environment of the listed site that contains the folder, or `web-root`.
      - After saving, tell the user how to come back to this site, with its real name in place of `<name>`: "To change sites later, use `/wp-context site=<name>`." For example, for maple-bakery write `/wp-context site=maple-bakery`. In Codex, write `$wp-context site=<name>` in that sentence instead.
    - If there is a task, continue with the matching domain skill and pass it the same `--root=<path>`. This triage result still counts there, so don't run it again.
 
 5. **Follow the work.** Only for a root saved in step 4. A root that came from step 2 isn't saved, so skip this step and don't offer a waypoint.
-   - Once you know which plugin or theme folder the work goes in, and before writing to it, run `set` again with the same `--path`, `--site`, `--environment` and `--inferred-from` as in step 4, plus `--worktree=<that folder>`. Pass the folder as it sits in the site, such as `<root>/wp-content/plugins/<name>`. The script records the git worktree holding it, or keeps the site when it isn't in git, and refuses a folder outside the site.
-   - When the task is done, ask once whether to save a waypoint, suggesting a one-line note. Save it only if the user says yes.
+   - Once you know which plugin or theme folder the work goes in, and before writing to it, run `set` again with the same `--path`, `--site`, `--environment` and `--inferred-from` as in step 4, plus `--worktree=<that folder>`. Pass the folder as it sits in the site, such as `<root>/wp-content/plugins/<name>`. The script records the git worktree holding it, or keeps the site when it isn't in git, and refuses a folder outside the site. Keep the new `current.id`.
+   - When the task is done, ask once whether to save a waypoint, suggesting a one-line note. Save it only if the user says yes, with `save --context=<id> --note=<note>` and this session's latest `current.id`.
 
 ## Verification
 

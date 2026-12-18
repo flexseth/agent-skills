@@ -34,7 +34,7 @@ const COMMANDS = {
   list: ["session"],
   history: ["limit"],
   set: ["path", "site", "environment", "inferred-from", "worktree", "session"],
-  save: ["note", "job", "session"],
+  save: ["note", "job", "context", "session"],
   clear: ["session"],
   forget: ["context", "session"],
 };
@@ -55,7 +55,8 @@ const HELP = [
   "              inferred-from: " + INFERRED_FROM.join(" or "),
   "            Add --worktree=<folder> to select the git worktree holding that folder, on that site.",
   "            The folder must be in the site, or already saved as one of its contexts.",
-  "  save      Save a waypoint for the current context: --note=<text> [--job=<text>].",
+  "  save      Save a waypoint: --note=<text> [--job=<text>] [--context=<id>].",
+  "            Without --context, it goes on the current context.",
   "  clear     Unset the current context. Saved contexts are kept.",
   "  forget    Remove a saved context and its waypoints: --context=<id, path or name>.",
   "",
@@ -441,7 +442,10 @@ function set(file, options, client) {
 function save(file, options, client) {
   if (!options.note || !options.note.trim()) throw new Error("save needs --note=<text>.");
   const state = readForWrite(file);
-  const context = state.contexts.find((c) => c.id === state.current);
+  // A session passes the context it selected, because another session may have changed the current one since.
+  const id = options.context || state.current;
+  const context = state.contexts.find((c) => c.id === id);
+  if (!context && options.context) throw new Error("No saved context has the id \"" + options.context + "\". Run list to see them.");
   if (!context) throw new Error("No context is current. Select one with set first.");
   const stamp = now();
   const branch = existsDir(context.path) ? git(context.path, ["rev-parse", "--abbrev-ref", "HEAD"]) : null;
