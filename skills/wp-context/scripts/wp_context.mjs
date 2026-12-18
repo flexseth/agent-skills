@@ -46,7 +46,8 @@ const HELP = [
   "or the site root when the work isn't in git, plus a history and saved waypoints.",
   "",
   "Commands:",
-  "  show      The current context and the " + RECENT_LIMIT + " most recent ones, each with its latest waypoint.",
+  "  show      The current context and the " + RECENT_LIMIT + " most recent ones, each with its latest waypoint,",
+  "            and the total number of saved contexts.",
   "  list      Every saved context, most recent first.",
   "  history   Recent selections, switches and saves. --limit=<n> (default 20).",
   "  set       Select a site and make it current:",
@@ -328,7 +329,7 @@ function show(file, options, client) {
   try {
     state = readState(file);
   } catch (err) {
-    return { current: null, recent: [], notes: [err.message + " It was ignored and left unchanged."] };
+    return { current: null, recent: [], total: 0, notes: [err.message + " It was ignored and left unchanged."] };
   }
   const notes = [];
   let current = null;
@@ -348,7 +349,7 @@ function show(file, options, client) {
     }
   }
   const recent = [...state.contexts].sort(byRecent).slice(0, RECENT_LIMIT).map((c) => describe(state, c, client));
-  return { current, recent, notes };
+  return { current, recent, total: state.contexts.length, notes };
 }
 
 function list(file, options, client) {

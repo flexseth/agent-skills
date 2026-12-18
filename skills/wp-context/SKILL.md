@@ -52,7 +52,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
    - the current context: `current` from `node scripts/wp_context.mjs show`, when it is not `null`. Its site root is `sitePath`.
 3. **Ask.** A bare `/wp-context` or `$wp-context` always ends here, listing the current context first. Ask which site to use, **then stop and wait for the answer**. Do not choose for the user, even if there is only one candidate, and do not write anything.
    - First offer the contexts in `recent` from `show` that are `available`, newest first: the worktree folder name or site, the site, the branch, and the latest waypoint's note and age.
-   - Then offer up to four sites from discovery that aren't already listed, with name, environment and path, then **Show all sites and contexts** if there are more, and **Enter a path**. For **Show all sites and contexts**, add `list` to the sites.
+   - Then offer up to four sites from discovery that aren't already listed, with name, environment and path, then **Show all sites and contexts** if discovery found more than four new sites or `total` from `show` is larger than the number of contexts in `recent`, and **Enter a path**. For **Show all sites and contexts**, add `list` to the sites.
    - If no sites were found, show the welcome in `references/welcome.md` instead, and ask for a path.
    - Treat the answer as an explicit choice.
    - When the user picks a saved context, use its `sitePath` as the root. If `branchNow` differs from the latest waypoint's `branch`, say so. If the latest waypoint has `fromOtherSession` and a `resume` command, offer that command to reopen the session where it was saved. It starts in the folder that session ran in. Don't run it.
