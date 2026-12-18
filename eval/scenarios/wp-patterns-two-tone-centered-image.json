@@ -18,6 +18,7 @@
     "Uses block-native layout and no custom CSS classes",
     "All strings are escaped and internationalized",
     "No scripts, inline style tags, or query-time PHP",
-    "Verification includes mobile fit and image rendering"
+    "Verification includes mobile fit and image rendering",
+    "Reports any documented step that could not run"
   ]
 }

@@ -18,6 +18,7 @@
     "Includes no-results fallback or explains why it is not needed",
     "Does not use query-time PHP functions",
     "Maintains accessible link text through linked post title blocks",
-    "Verification covers query settings and pagination"
+    "Verification covers query settings and pagination",
+    "Reports any documented step that could not run"
   ]
 }

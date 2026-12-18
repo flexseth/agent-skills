@@ -18,6 +18,7 @@
     "Uses block-native typography and color choices",
     "All visible strings are escaped and internationalized",
     "No scripts, inline style tags, custom CSS classes, or runtime PHP",
-    "Verification includes mobile overflow and readability"
+    "Verification includes mobile overflow and readability",
+    "Reports any documented step that could not run"
   ]
 }

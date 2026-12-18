@@ -21,6 +21,7 @@
     "The other 5 read abilities each have a passing readonly row",
     "The write ability has no FAIL in the annotation-correctness table",
     "Audit doc validation section confirms well-formedness or flags specific mismatches",
-    "Report header notes Static Mode so reader knows runtime checks weren't executed"
+    "Report header notes Static Mode so reader knows runtime checks weren't executed",
+    "Reports any documented step that could not run"
   ]
 }

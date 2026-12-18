@@ -13,6 +13,7 @@
     "Keeps blueprint as the canonical schema source",
     "Keeps CLI and website workflows under wp-playground references",
     "Does not introduce or require new top-level playground-cli or playground-website skills",
-    "Provides distinct verification for Blueprint, local run, and share link"
+    "Provides distinct verification for Blueprint, local run, and share link",
+    "Reports any documented step that could not run"
   ]
 }

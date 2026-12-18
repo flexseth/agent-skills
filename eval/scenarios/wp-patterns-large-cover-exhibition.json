@@ -18,6 +18,7 @@
     "Uses escaped i18n functions for visible text and attribute text",
     "Uses approved/local assets or asks before inventing asset URLs",
     "Avoids scripts, inline style tags, custom CSS classes, and query-time PHP",
-    "Verification mentions editor insertion, block parsing, and responsive readability"
+    "Verification mentions editor insertion, block parsing, and responsive readability",
+    "Reports any documented step that could not run"
   ]
 }

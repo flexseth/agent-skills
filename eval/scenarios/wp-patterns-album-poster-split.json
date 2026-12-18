@@ -18,6 +18,7 @@
     "Heading/text hierarchy remains understandable in source order",
     "Uses block-native layout controls and theme presets where possible",
     "No scripts, inline style tags, custom CSS classes, or runtime PHP",
-    "Verification includes mobile wrapping and contrast"
+    "Verification includes mobile wrapping and contrast",
+    "Reports any documented step that could not run"
   ]
 }

@@ -18,6 +18,7 @@
     "Image alt text is descriptive unless the image is clearly decorative",
     "Uses theme presets or block attributes for spacing and color",
     "No scripts, inline style tags, or raw untranslated PHP strings",
-    "Verification includes mobile stacking"
+    "Verification includes mobile stacking",
+    "Reports any documented step that could not run"
   ]
 }

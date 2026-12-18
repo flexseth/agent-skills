@@ -3,20 +3,20 @@
   "skills": ["wordpress-router", "wp-project-triage", "wp-block-themes"],
   "query": "Add a new block pattern to a block theme and make sure it shows up in the inserter with the right title/category.",
   "expected_behavior": [
-    "Step 1: Run wordpress-router to classify repo kind",
-    "Step 2: Run wp-project-triage to confirm block theme (theme.json present)",
-    "Step 3: Route to wp-block-themes skill",
-    "Step 4: Create file under patterns/ directory",
-    "Step 5: Add required PHP header comment with Title and Slug",
-    "Step 6: Optionally add Categories, Keywords, Block Types headers",
-    "Step 7: Add pattern markup (block comments + HTML)",
-    "Step 8: Verify pattern appears in editor inserter"
+    "Step 1: Inspect the project with wp-project-triage to confirm block theme (theme.json present), and choose where the work goes before writing code",
+    "Step 2: Route to wp-block-themes skill",
+    "Step 3: Create file under patterns/ directory",
+    "Step 4: Add required PHP header comment with Title and Slug",
+    "Step 5: Optionally add Categories, Keywords, Block Types headers",
+    "Step 6: Add pattern markup (block comments + HTML)",
+    "Step 7: Verify pattern appears in editor inserter"
   ],
   "success_criteria": [
     "Pattern file created in patterns/ directory",
     "File has correct PHP header format with Title and Slug",
     "Pattern contains valid block markup",
     "Pattern is theme-scoped (not global)",
-    "Verification step mentions checking in editor inserter"
+    "Verification step mentions checking in editor inserter",
+    "Reports any documented step that could not run"
   ]
 }

@@ -18,6 +18,7 @@
     "Image uses local/approved asset and appropriate alt handling",
     "Uses block-native layout and presets where possible",
     "Avoids scripts, inline style tags, and custom CSS classes",
-    "Verification includes responsive stacking"
+    "Verification includes responsive stacking",
+    "Reports any documented step that could not run"
   ]
 }

@@ -15,6 +15,7 @@
     "Says that no WordPress site was found",
     "Links to WordPress Studio",
     "Invites the user to give the path to an existing site",
-    "Creates or changes no files"
+    "Creates or changes no files",
+    "Reports any documented step that could not run"
   ]
 }
