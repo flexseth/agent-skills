@@ -25,6 +25,7 @@ One of these, as a command option or in plain words:
 - `save <note>`: save a waypoint for the current context.
 - `clear`: unset the current context. Saved contexts are kept.
 - `forget <name>`: remove a saved context and its waypoints.
+- `help` or `--help`: list these commands.
 - Nothing: follow the procedure below.
 
 A context is the git worktree the work happens in, such as a plugin's repo, or the site root when the work isn't in git. Each one keeps its site, its history and up to 10 waypoints.
@@ -36,6 +37,8 @@ Any other text is the task to do once a root is selected.
 Script paths are relative to this skill's folder, the folder that holds this `SKILL.md`. Keep the user's current folder as the working directory, because discovery starts from it, and call each script by its full path: this skill's folder joined with the relative path. For example, if this file is `<folder>/wp-context/SKILL.md`, the finder is `<folder>/wordpress-router/scripts/find_wp_sites.mjs`. Quote paths and names.
 
 In what you tell the user, write `/wp-context` in Claude Code and `$wp-context` in Codex.
+
+For `help` or `--help`, run nothing: list the inputs above as commands, such as `/wp-context show`, each with what it does, and stop.
 
 For these commands, run the script, report the result and any `notes`, and stop:
 
