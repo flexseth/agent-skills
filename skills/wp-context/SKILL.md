@@ -43,7 +43,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
    - the saved site: `current` from `node scripts/wp_context.mjs show`, when it is not `null`
 3. **Ask.** A bare `/wp-context` or `$wp-context` with no enclosing project and no valid saved site always ends here. Ask which site to use, **then stop and wait for the answer**. Do not choose for the user, even if there is only one candidate, and do not write anything.
    - Offer up to four sites with name, environment and path, then **Show all sites** if there are more, and **Enter a path**.
-   - If no sites were found, show the welcome below instead.
+   - If no sites were found, show the welcome in `references/welcome.md` instead, and ask for a path.
    - Treat the answer as an explicit choice.
 4. **Check, then save.** Before any project write, run `node ../wp-project-triage/scripts/detect_wp_project.mjs --root=<path>`.
    - Compare `signals.paths.repoRoot` in the output with the selected root, resolving symlinks. If they differ, triage inspected another folder. Tell the user it could not inspect the selected site, do not save the selection, do not write to the project, and stop.
@@ -53,21 +53,6 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
      - Take the name and environment from the matching `sites` entry. For a path not listed there, use the folder name and the first environment that fits: `wp-env` if the folder has a `.wp-env.json`, the environment of the listed site that contains the folder, or `web-root`.
      - After saving, tell the user: "To change sites later, use `/wp-context site=<name>`." In Codex, write `$wp-context site=<name>` in that sentence instead.
    - If there is a task, continue with the matching domain skill and pass it the same `--root=<path>`. This triage result still counts there, so don't run it again.
-
-Welcome, when no sites were found. In Codex, write `$wp-context` wherever it says `/wp-context`:
-
-> Welcome to WordPress Agent Skills! These skills need a WordPress site to work on, and I couldn't find one on this computer.
->
-> New to WordPress? Studio is the easiest way to create a local site: https://wordpress.studio
->
-> Already have a site? Give me the path to its folder.
->
-> Once you have a site:
-> - `/wp-context` finds your local sites and asks which one to use
-> - `/wp-context site=<name>` or `/wp-context path=<folder>` goes straight to one
-> - `/wp-context show` tells you which site is saved, and `/wp-context clear` forgets it
->
-> You can also ask in plain words, such as "switch to my demo site".
 
 ## Verification
 
