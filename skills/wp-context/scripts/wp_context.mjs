@@ -146,6 +146,11 @@ function git(cwd, args) {
   return result.stdout.trim() || null;
 }
 
+// In a repo with no commits HEAD doesn't resolve, but it still names its branch. A detached HEAD gives "HEAD".
+function branchOf(folder) {
+  return git(folder, ["rev-parse", "--abbrev-ref", "HEAD"]) ?? git(folder, ["symbolic-ref", "--short", "-q", "HEAD"]);
+}
+
 // The worktree holding a folder: its top folder, its shared git folder and its branch.
 // --git-common-dir can be relative to the folder, and git before 2.31 has no --path-format option.
 function findWorktree(folder) {
@@ -156,7 +161,7 @@ function findWorktree(folder) {
   return {
     path: topPath,
     repo: common ? realOrNull(path.resolve(folder, common)) : null,
-    branch: git(folder, ["rev-parse", "--abbrev-ref", "HEAD"]),
+    branch: branchOf(folder),
   };
 }
 
@@ -302,7 +307,7 @@ function describe(state, context, client) {
   const pathAvailable = existsDir(context.path);
   const siteAvailable = existsDir(context.sitePath);
   // The branch is still reported when only the site is gone.
-  const branchNow = pathAvailable && context.kind === "worktree" ? git(context.path, ["rev-parse", "--abbrev-ref", "HEAD"]) : null;
+  const branchNow = pathAvailable && context.kind === "worktree" ? branchOf(context.path) : null;
   return {
     ...context,
     available: pathAvailable && siteAvailable,
@@ -447,7 +452,7 @@ function save(file, options, client) {
   if (!context && options.context) throw new Error("No saved context has the id \"" + options.context + "\". Run list to see them.");
   if (!context) throw new Error("No context is current. Select one with set first.");
   const stamp = now();
-  const branch = existsDir(context.path) ? git(context.path, ["rev-parse", "--abbrev-ref", "HEAD"]) : null;
+  const branch = existsDir(context.path) ? branchOf(context.path) : null;
   const waypoint = {
     id: "w-" + crypto.createHash("sha256").update(context.id + stamp + options.note).digest("hex").slice(0, 10),
     context: context.id,

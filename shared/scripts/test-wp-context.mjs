@@ -226,3 +226,38 @@ test("review 2, finding 5: a waypoint's client with a bad session or name gives 
     assert.equal(listed.json.contexts[0].latestWaypoint.resume, resume);
   }
 });
+
+function gitIn(box, cwd, ...args) {
+  const result = spawnSync("git", ["-C", cwd, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args], { env: box.env, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+// A repo in the sandbox, linked into the site's plugins folder.
+function linkedRepo(box, site, name) {
+  const repo = path.join(box.home, "repos", name);
+  fs.mkdirSync(repo, { recursive: true });
+  gitIn(box, repo, "init", "-q", "-b", "main");
+  const link = path.join(site, "wp-content", "plugins", name);
+  fs.symlinkSync(repo, link);
+  return { repo, link };
+}
+
+test("review 2, finding 6: a repo with no commits still reports its branch", () => {
+  const box = sandbox();
+  const site = makeSite(box, "alpha");
+  const { repo, link } = linkedRepo(box, site, "new-plugin");
+  const set = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--worktree=" + link);
+  assert.equal(set.status, 0, set.stderr);
+  assert.equal(set.json.current.kind, "worktree");
+  assert.equal(set.json.current.branchNow, "main");
+  const saved = run(box, "save", "--context=" + set.json.current.id, "--note=x");
+  assert.equal(saved.status, 0, saved.stderr);
+  assert.equal(saved.json.waypoint.branch, "main");
+  gitIn(box, repo, "commit", "-q", "--allow-empty", "-m", "first");
+  gitIn(box, repo, "checkout", "-q", "--detach");
+  const detached = run(box, "save", "--context=" + set.json.current.id, "--note=y");
+  assert.equal(detached.status, 0, detached.stderr);
+  assert.equal(detached.json.waypoint.branch, "HEAD");
+  assert.equal(detached.json.context.branchNow, "HEAD");
+});
