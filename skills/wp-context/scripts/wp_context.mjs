@@ -11,6 +11,12 @@ const STATE_VERSION = 1;
 const HISTORY_LIMIT = 100;
 const WAYPOINTS_PER_CONTEXT = 10;
 const RECENT_LIMIT = 4;
+// A brief holds what can't be detected again: the goal and what the work needs. Kept short so it reads
+// at a glance in a list of contexts.
+const BRIEF_TEXT_LIMIT = 300;
+const BRIEF_ITEM_LIMIT = 200;
+const BRIEF_ITEMS = 10;
+const BRIEF_KEYS = ["goal", "requirements", "doneWhen", "sources"];
 
 // "web-root" is a plain web root, or a site whose folder matches no known provider.
 const ENVIRONMENTS = [
@@ -37,6 +43,7 @@ const COMMANDS = {
   save: ["note", "job", "context", "site", "site-path", "session"],
   clear: ["session"],
   forget: ["context", "session"],
+  brief: ["context", "remove", "session"],
 };
 
 const HELP = [
@@ -46,7 +53,7 @@ const HELP = [
   "or the site root when the work isn't in git, plus a history and saved waypoints.",
   "",
   "Commands:",
-  "  show      The current context and the " + RECENT_LIMIT + " most recent ones, each with its latest waypoint,",
+  "  show      The current context and the " + RECENT_LIMIT + " most recent ones, each with its brief and latest waypoint,",
   "            and the total number of saved contexts.",
   "  list      Every saved context, most recent first.",
   "  history   Recent selections, switches and saves. --limit=<n> (default 20).",
@@ -61,6 +68,11 @@ const HELP = [
   "            the work was done on; without them, the waypoint gets its context's site.",
   "  clear     Unset the current context. Saved contexts are kept.",
   "  forget    Remove a saved context and its waypoints: --context=<id, path or name>.",
+  "  brief     Save a brief of the work on a context, read as JSON on stdin:",
+  "              {\"goal\": <text>, \"requirements\": [<text>], \"doneWhen\": <text>, \"sources\": [<text>]}",
+  "            Only goal is required. Up to " + BRIEF_ITEMS + " requirements and " + BRIEF_ITEMS + " sources. A new brief replaces the old one.",
+  "            [--context=<id>]: without it, the brief goes on the current context.",
+  "            --remove=yes removes the brief instead.",
   "",
   "Every command but history takes --session=<id> when the session id isn't in the environment.",
   "",
@@ -179,15 +191,59 @@ const isText = (value) => typeof value === "string" && value !== "";
 
 // The fields of a context this version knows. Others, such as ones a newer version adds, are kept
 // as they are, so this copy of the script doesn't drop them from the shared file.
-const CONTEXT_KEYS = ["id", "kind", "path", "repo", "site", "sitePath", "environment", "inferredFrom", "sites", "firstUsedAt", "lastUsedAt", "uses"];
+const CONTEXT_KEYS = ["id", "kind", "path", "repo", "site", "sitePath", "environment", "inferredFrom", "sites", "firstUsedAt", "lastUsedAt", "uses", "brief"];
 
 function unknownFields(context) {
   return Object.fromEntries(Object.entries(context).filter(([key]) => !CONTEXT_KEYS.includes(key)));
 }
 
+// Says what is wrong with a brief, or returns null. Input and the saved file share these limits,
+// so a brief that was accepted always reads back.
+function briefProblem(brief) {
+  if (!brief || typeof brief !== "object" || Array.isArray(brief)) return "The brief must be a JSON object.";
+  const textProblem = (name, value, limit) => {
+    if (typeof value !== "string") return name + " must be text.";
+    if (value.trim() === "") return name + " is empty.";
+    if (value.length > limit) return name + " is " + value.length + " characters long; the limit is " + limit + ".";
+    return null;
+  };
+  const listProblem = (name, value) => {
+    if (!Array.isArray(value)) return name + " must be a list of text.";
+    if (value.length > BRIEF_ITEMS) return name + " has " + value.length + " items; the limit is " + BRIEF_ITEMS + ".";
+    for (const [index, item] of value.entries()) {
+      const problem = textProblem(name + " item " + (index + 1), item, BRIEF_ITEM_LIMIT);
+      if (problem) return problem;
+    }
+    return null;
+  };
+  return textProblem("goal", brief.goal, BRIEF_TEXT_LIMIT)
+    || (brief.requirements === undefined ? null : listProblem("requirements", brief.requirements))
+    || (brief.doneWhen === undefined || brief.doneWhen === null ? null : textProblem("doneWhen", brief.doneWhen, BRIEF_TEXT_LIMIT))
+    || (brief.sources === undefined ? null : listProblem("sources", brief.sources));
+}
+
+// Only the fields a brief has, in a stable order. at and client are added when it is saved.
+function briefFields(brief) {
+  return {
+    goal: brief.goal.trim(),
+    requirements: (brief.requirements || []).map((item) => item.trim()),
+    doneWhen: isText(brief.doneWhen) ? brief.doneWhen.trim() : null,
+    sources: (brief.sources || []).map((item) => item.trim()),
+  };
+}
+
+// A saved brief is kept only when it is whole; a broken one is set aside without losing its context.
+function cleanBrief(brief) {
+  if (brief === undefined || brief === null) return { brief: null, broken: false };
+  if (briefProblem(brief) || !isText(brief.at)) return { brief: null, broken: true };
+  const client = brief.client && typeof brief.client === "object" && !Array.isArray(brief.client) ? brief.client : null;
+  return { brief: { ...briefFields(brief), at: brief.at, client }, broken: false };
+}
+
 // Drops entries that miss a required field, so a hand-edited or partly written file can still be read.
 function cleanState(state) {
   let dropped = 0;
+  let brokenBriefs = 0;
   const keep = (items, isValid) => {
     const list = Array.isArray(items) ? items : [];
     const valid = list.filter((item) => item && typeof item === "object" && isValid(item));
@@ -205,8 +261,12 @@ function cleanState(state) {
         firstUsedAt: isText(c.firstUsedAt) ? c.firstUsedAt : null,
         lastUsedAt: isText(c.lastUsedAt) ? c.lastUsedAt : null,
         uses: Number.isInteger(c.uses) && c.uses > 0 ? c.uses : 0,
+        brief: null,
         ...unknownFields(c),
       };
+      const cleaned = cleanBrief(c.brief);
+      context.brief = cleaned.brief;
+      if (cleaned.broken) brokenBriefs += 1;
       if (!context.sites.includes(context.sitePath)) context.sites.push(context.sitePath);
       return context;
     });
@@ -215,6 +275,9 @@ function cleanState(state) {
   next.waypoints = keep(state.waypoints, (w) => isText(w.id) && isText(w.context) && isText(w.at) && isText(w.note) && ids.has(w.context));
   next.history = keep(state.history, (h) => isText(h.at) && isText(h.action)).map((h) => ({ ...h, context: isText(h.context) ? h.context : null }));
   next.current = isText(state.current) ? state.current : null;
+  if (brokenBriefs > 0) {
+    readNotes.push("Ignored " + brokenBriefs + " saved " + (brokenBriefs === 1 ? "brief" : "briefs") + " with missing or invalid fields. Their contexts are kept, and the brief is removed at the next change.");
+  }
   if (dropped > 0) readNotes.push("Skipped " + dropped + " saved " + (dropped === 1 ? "entry" : "entries") + " with missing or invalid fields. They are removed at the next change.");
   return next;
 }
@@ -458,6 +521,8 @@ function set(file, options, client) {
     id: context.id, kind: context.kind, path: context.path, repo: context.repo,
     site: context.site, sitePath: context.sitePath, environment: context.environment, inferredFrom: context.inferredFrom,
     sites: context.sites, firstUsedAt: context.firstUsedAt, lastUsedAt: context.lastUsedAt, uses: context.uses,
+    // Selecting a context again must not lose its brief.
+    brief: context.brief || null,
     ...unknownFields(context),
   };
   state.contexts[state.contexts.indexOf(context)] = ordered;
@@ -530,6 +595,52 @@ function forget(file, options, client) {
   return { forgotten: context, waypointsRemoved: removed, current: state.current, notes: [] };
 }
 
+// Reads the brief before the lock is taken, so a slow writer on stdin can't hold the lock,
+// and checks it first, so bad input never reaches the saved file.
+function readBriefInput() {
+  if (process.stdin.isTTY) throw new Error("brief reads the brief as JSON on stdin, and none was given. Pipe it in or use a heredoc.");
+  const text = fs.readFileSync(0, "utf8");
+  if (text.trim() === "") throw new Error("brief needs the brief as JSON on stdin, and stdin was empty.");
+  let input;
+  try {
+    input = JSON.parse(text);
+  } catch {
+    throw new Error("The brief on stdin is not valid JSON.");
+  }
+  const problem = briefProblem(input);
+  if (problem) throw new Error(problem + " Nothing was changed.");
+  // Refuse unknown keys, so a misspelled field such as done_when isn't lost without a word.
+  const unknown = Object.keys(input).filter((key) => !BRIEF_KEYS.includes(key));
+  if (unknown.length > 0) {
+    throw new Error("The brief has unknown fields: " + unknown.join(", ") + ". Use only " + BRIEF_KEYS.join(", ") + ". Nothing was changed.");
+  }
+  return briefFields(input);
+}
+
+function brief(file, options, client) {
+  if (options.remove !== undefined && options.remove !== "yes") throw new Error("Use --remove=yes to remove the brief.");
+  const state = readForWrite(file);
+  // As with save, a session passes the context it selected.
+  const id = options.context || state.current;
+  const context = state.contexts.find((c) => c.id === id);
+  if (!context && options.context) throw new Error("No saved context has the id \"" + options.context + "\". Run list to see them.");
+  if (!context) throw new Error("No context is current. Select one with set first.");
+  const previous = context.brief;
+  if (options.remove === "yes") {
+    if (!previous) return { current: describe(state, context, client), removed: null, notes: ["This context has no brief, so nothing was changed."] };
+    context.brief = null;
+    record(state, "brief-remove", context.id, client);
+    writeState(file, state);
+    return { current: describe(state, context, client), removed: previous, notes: [] };
+  }
+  const stamp = now();
+  context.brief = { ...options.brief, at: stamp, client };
+  context.lastUsedAt = stamp;
+  record(state, "brief", context.id, client);
+  writeState(file, state);
+  return { current: describe(state, context, client), replaced: previous, notes: [] };
+}
+
 function parseOptions(command, args) {
   const allowed = COMMANDS[command];
   const options = {};
@@ -550,15 +661,16 @@ function main() {
     process.stdout.write(HELP);
     return;
   }
-  const handlers = { show, list, history, set, save, clear, forget };
+  const handlers = { show, list, history, set, save, clear, forget, brief };
   if (!Object.hasOwn(handlers, command ?? "")) {
     const names = Object.keys(handlers).join(", ");
     throw new Error((command ? "Unknown command \"" + command + "\"" : "Missing a command") + ". Use " + names + ", or --help.");
   }
   const options = parseOptions(command, args);
+  if (command === "brief" && options.remove === undefined) options.brief = readBriefInput();
   const file = getStateFile();
   const client = getClient(options.session);
-  const writes = ["set", "save", "clear", "forget"].includes(command);
+  const writes = ["set", "save", "clear", "forget", "brief"].includes(command);
   const result = writes ? withLock(file, () => handlers[command](file, options, client)) : handlers[command](file, options, client);
   const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...result, notes: [...(result.notes || []), ...readNotes] };
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");

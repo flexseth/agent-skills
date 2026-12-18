@@ -41,7 +41,7 @@ This repo is built for **AI-assisted authoring** with **deterministic guardrails
 ## Files outside `skills/`
 
 - `AGENTS.md` at the repo root, loaded by `CLAUDE.md`, is for agents started in a downloaded copy of this repo. It tells them this is a skills library, not a WordPress project.
-- `wp-context` is the only skill that keeps state: saved contexts, their history and waypoints, in `~/.wp-agent-skills/contexts.json` (or the file named by `WP_CONTEXT_FILE`). Only `wp_context.mjs` reads or writes that file. The file has a `version`, and the script reads only its own version: it reports any other file and leaves it unchanged. Bump the version and add a migration only when a released version changes the format. It is per user because it has to outlast the folder the agent started in. Don't add other state without a similar reason.
+- `wp-context` is the only skill that keeps state: saved contexts, their history, waypoints and briefs, in `~/.wp-agent-skills/contexts.json` (or the file named by `WP_CONTEXT_FILE`). Only `wp_context.mjs` reads or writes that file. The file has a `version`, and the script reads only its own version: it reports any other file and leaves it unchanged. Bump the version and add a migration only when a released version changes the format. It is per user because it has to outlast the folder the agent started in. Don't add other state without a similar reason.
 
 ## Scaffolding a new skill
 
