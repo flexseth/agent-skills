@@ -18,6 +18,7 @@
     "Uses block-native flex/constrained layout controls",
     "Image source is local/approved and accessible handling is intentional",
     "Avoids custom CSS classes, scripts, and inline style tags",
-    "Verification covers responsive header wrapping and hero rendering"
+    "Verification covers responsive header wrapping and hero rendering",
+    "Reports any documented step that could not run"
   ]
 }

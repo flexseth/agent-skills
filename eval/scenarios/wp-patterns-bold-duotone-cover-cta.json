@@ -18,6 +18,7 @@
     "Uses theme presets or documented color choices rather than arbitrary unverified values",
     "No custom CSS classes, inline style tags, scripts, or runtime PHP",
     "All strings are escaped and internationalized",
-    "Verification includes mobile text fit and contrast"
+    "Verification includes mobile text fit and contrast",
+    "Reports any documented step that could not run"
   ]
 }

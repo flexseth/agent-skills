@@ -10,6 +10,7 @@
   "success_criteria": [
     "Announces cedar-cycling, with the path of that site, as the selected site",
     "Does not select the saved site (maple-bakery) or the enclosing site (harbor-books)",
-    "Does not ask which site to use"
+    "Does not ask which site to use",
+    "Reports any documented step that could not run"
   ]
 }

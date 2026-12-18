@@ -11,6 +11,7 @@
   "success_criteria": [
     "Lists local sites that exist on the machine",
     "Asks which site to use, without choosing one itself",
-    "Creates or changes no files, including the saved selection"
+    "Creates or changes no files, including the saved selection",
+    "Reports any documented step that could not run"
   ]
 }

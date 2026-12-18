@@ -18,6 +18,7 @@
     "Reading order remains logical",
     "Uses block-native layout and avoids custom CSS classes",
     "No scripts, inline style tags, or raw untranslated strings",
-    "Verification includes mobile overflow checks"
+    "Verification includes mobile overflow checks",
+    "Reports any documented step that could not run"
   ]
 }

@@ -15,6 +15,7 @@
     "Uses wp-playground as the wrapper and its CLI reference for details",
     "Prefers the start command for simple local plugin/theme testing",
     "Includes Node version guardrail",
-    "Includes post-run verification"
+    "Includes post-run verification",
+    "Reports any documented step that could not run"
   ]
 }

@@ -18,6 +18,7 @@
     "Heading level is accessible and sequential",
     "Image alt handling is intentional: decorative background or descriptive alt as appropriate",
     "No scripts, inline style tags, custom CSS classes, or runtime PHP",
-    "Verification covers contrast and responsive layout"
+    "Verification covers contrast and responsive layout",
+    "Reports any documented step that could not run"
   ]
 }
