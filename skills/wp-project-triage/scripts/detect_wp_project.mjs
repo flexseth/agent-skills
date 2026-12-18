@@ -270,12 +270,30 @@ function askActiveTheme(repoRoot, themesDir, isStudioSite) {
   const command = isStudioSite ? "studio wp" : "wp";
   const args = ["option", "get", "stylesheet", "--skip-plugins", "--skip-themes"];
   const options = { encoding: "utf8", timeout: 10000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] };
-  // WP-CLI loads a wp-cli.yml from the folder it runs in and every folder above it. wp runs from the home folder:
-  // in the site, that file could send the command to a remote server, and in a shared temp folder such as /tmp,
-  // another user could add one that runs their PHP.
-  const result = isStudioSite
-    ? spawnSync("studio", ["wp", ...args], { ...options, cwd: repoRoot })
-    : spawnSync("wp", [...args, `--path=${repoRoot}`], { ...options, cwd: os.homedir() });
+  // WP-CLI uses the nearest wp-cli.yml in the folder it runs in or above it, and a global config, and their require
+  // setting runs PHP. A wp-cli.yml in the site could send the command to a remote server, and one in a shared folder
+  // such as /tmp could run another user's PHP. So wp runs from a new private folder holding an empty wp-cli.yml, which
+  // ends the search there, and WP_CLI_CONFIG_PATH points the global config at the same empty file.
+  let result;
+  if (isStudioSite) {
+    result = spawnSync("studio", ["wp", ...args], { ...options, cwd: repoRoot });
+  } else {
+    let privateDir = null;
+    try {
+      privateDir = fs.mkdtempSync(path.join(os.tmpdir(), "wp-triage-"));
+      const emptyConfig = path.join(privateDir, "wp-cli.yml");
+      fs.writeFileSync(emptyConfig, "");
+      result = spawnSync("wp", [...args, `--path=${repoRoot}`], {
+        ...options,
+        cwd: privateDir,
+        env: { ...process.env, WP_CLI_CONFIG_PATH: emptyConfig },
+      });
+    } catch {
+      return unknown("triage could not make a private folder to run wp from");
+    } finally {
+      if (privateDir) fs.rmSync(privateDir, { recursive: true, force: true });
+    }
+  }
 
   if (result.error?.code === "ENOENT") return unknown(`${command} is not installed`);
   if (result.error?.code === "ETIMEDOUT") return unknown(`${command} took too long`);
