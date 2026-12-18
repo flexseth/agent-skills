@@ -250,7 +250,10 @@ function listWpContent(pluginsDir, themesDir) {
     const full = path.join(themesDir, entry);
     const name = readHeader(path.join(full, "style.css"), "Theme Name");
     if (!name || isAgentSkillsLibrary(full)) continue;
-    themes.push(describe(full, entry, name, { hasThemeJson: existsFile(path.join(full, "theme.json")) }));
+    const hasThemeJson = existsFile(path.join(full, "theme.json"));
+    // A classic theme can have a theme.json, and patterns/ too, so only templates/ or parts/ make a block theme.
+    const isBlockTheme = hasThemeJson && (existsDir(path.join(full, "templates")) || existsDir(path.join(full, "parts")));
+    themes.push(describe(full, entry, name, { hasThemeJson, isBlockTheme }));
   }
 
   return { plugins, themes, truncated };

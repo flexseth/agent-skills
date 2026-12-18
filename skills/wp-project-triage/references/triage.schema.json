@@ -166,12 +166,16 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["slug", "name", "blockCount", "hasThemeJson", "hasPackageJson", "hasBuildScript"],
+            "required": ["slug", "name", "blockCount", "hasThemeJson", "isBlockTheme", "hasPackageJson", "hasBuildScript"],
             "properties": {
               "slug": { "type": "string" },
               "name": { "type": "string" },
               "blockCount": { "type": "integer", "minimum": 0 },
               "hasThemeJson": { "type": "boolean" },
+              "isBlockTheme": {
+                "description": "True when the theme folder has a theme.json and its own templates/ or parts/ folder. On a site, use this, not signals.isBlockTheme.",
+                "type": "boolean"
+              },
               "hasPackageJson": { "type": "boolean" },
               "hasBuildScript": { "type": "boolean" }
             },

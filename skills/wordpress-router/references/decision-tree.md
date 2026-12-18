@@ -7,7 +7,7 @@ This is a lightweight routing guide. It assumes you can run `wp-project-triage` 
 Use `triage.project.kind` and the strongest signals:
 
 - `wp-core` → a WordPress core development checkout (core patches, PHPUnit, build tools). A normal site is never `wp-core`.
-- `wp-site` → a full site. Choose the target before changing code: `wpContent` lists the plugins and themes, and `recommendations.blocks` says who owns blocks and where a new block goes. Never edit `wp-includes/` or `wp-admin/`.
+- `wp-site` → a full site. Choose the target before changing code: `wpContent` lists the plugins and themes (`isBlockTheme` on each theme tells block themes from classic ones), and `recommendations.blocks` says who owns blocks and where a new block goes. Never edit `wp-includes/` or `wp-admin/`.
 - `wp-block-theme` → theme.json/templates/patterns workflows.
 - `wp-theme` → classic theme workflows (templates PHP, `functions.php`, `style.css`).
 - `wp-block-plugin` → Gutenberg block development in a plugin (block.json, build pipeline).
