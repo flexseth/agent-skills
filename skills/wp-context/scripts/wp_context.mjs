@@ -152,16 +152,17 @@ function branchOf(folder) {
 }
 
 // The worktree holding a folder: its top folder, its shared git folder and its branch.
-// --git-common-dir can be relative to the folder, and git before 2.31 has no --path-format option.
+// --git-common-dir can be relative to the real folder, and git before 2.31 has no --path-format option,
+// so it is asked from the top folder, which has its links resolved.
 function findWorktree(folder) {
   const top = git(folder, ["rev-parse", "--show-toplevel"]);
   const topPath = top ? realOrNull(top) : null;
   if (!topPath) return null;
-  const common = git(folder, ["rev-parse", "--git-common-dir"]);
+  const common = git(topPath, ["rev-parse", "--git-common-dir"]);
   return {
     path: topPath,
-    repo: common ? realOrNull(path.resolve(folder, common)) : null,
-    branch: branchOf(folder),
+    repo: common ? realOrNull(path.resolve(topPath, common)) : null,
+    branch: branchOf(topPath),
   };
 }
 

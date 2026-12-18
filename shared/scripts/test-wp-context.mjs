@@ -261,3 +261,25 @@ test("review 2, finding 6: a repo with no commits still reports its branch", () 
   assert.equal(detached.json.waypoint.branch, "HEAD");
   assert.equal(detached.json.context.branchNow, "HEAD");
 });
+
+test("review 2, finding 7: a link to a repo subfolder keeps the shared repo", () => {
+  const box = sandbox();
+  const site = makeSite(box, "alpha");
+  const repo = path.join(box.home, "repos", "mono");
+  for (const name of ["plugin", "other"]) fs.mkdirSync(path.join(repo, "packages", name), { recursive: true });
+  gitIn(box, repo, "init", "-q", "-b", "main");
+  const expected = fs.realpathSync(path.join(repo, ".git"));
+  for (const name of ["plugin", "other"]) {
+    const link = path.join(site, "wp-content", "plugins", name);
+    fs.symlinkSync(path.join(repo, "packages", name), link);
+    const set = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--worktree=" + link);
+    assert.equal(set.status, 0, set.stderr);
+    assert.equal(set.json.current.kind, "worktree");
+    assert.equal(set.json.current.path, fs.realpathSync(repo));
+    assert.equal(set.json.current.repo, expected);
+    assert.equal(set.json.current.branchNow, "main");
+    // Forget it, so the second link isn't given the repo saved by the first.
+    const forgotten = run(box, "forget", "--context=" + set.json.current.id);
+    assert.equal(forgotten.status, 0, forgotten.stderr);
+  }
+});
