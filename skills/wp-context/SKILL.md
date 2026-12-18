@@ -55,7 +55,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
    - Then offer up to four sites from discovery that aren't already listed, with name, environment and path, then **Show all sites and contexts** if there are more, and **Enter a path**. For **Show all sites and contexts**, add `list` to the sites.
    - If no sites were found, show the welcome in `references/welcome.md` instead, and ask for a path.
    - Treat the answer as an explicit choice.
-   - When the user picks a saved context, use its `sitePath` as the root. If `branchNow` differs from the latest waypoint's `branch`, say so. If the latest waypoint has `fromOtherSession` and a `resume` command, offer that command to reopen the session where it was saved. Don't run it.
+   - When the user picks a saved context, use its `sitePath` as the root. If `branchNow` differs from the latest waypoint's `branch`, say so. If the latest waypoint has `fromOtherSession` and a `resume` command, offer that command to reopen the session where it was saved. It starts in the folder that session ran in. Don't run it.
 4. **Check, then save.** Before any project write, run `node ../wp-project-triage/scripts/detect_wp_project.mjs --root=<path>`.
    - Compare `signals.paths.repoRoot` in the output with the selected root, resolving symlinks. If they differ, triage inspected another folder. Tell the user it could not inspect the selected site, do not save the selection, do not write to the project, and stop.
    - If a note says the WordPress core files have no `wp-content` folder, the root is still a site. Save it as below, and ask where its content folder is before writing anything.
@@ -65,7 +65,9 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
      - After saving, tell the user how to come back to this site, with its real name in place of `<name>`: "To change sites later, use `/wp-context site=<name>`." For example, for maple-bakery write `/wp-context site=maple-bakery`. In Codex, write `$wp-context site=<name>` in that sentence instead.
    - If there is a task, continue with the matching domain skill and pass it the same `--root=<path>`. This triage result still counts there, so don't run it again.
 
-5. **Follow the work.** Once you know which plugin or theme folder the work goes in, and before writing to it, run `node scripts/wp_context.mjs set --worktree=<that folder>`. The script records the git worktree holding it, or keeps the site when it isn't in git. When the task is done, ask once whether to save a waypoint, suggesting a one-line note. Save it only if the user says yes.
+5. **Follow the work.** Only for a root saved in step 4. A root that came from step 2 isn't saved, so skip this step and don't offer a waypoint.
+   - Once you know which plugin or theme folder the work goes in, and before writing to it, run `set` again with the same `--path`, `--site`, `--environment` and `--inferred-from` as in step 4, plus `--worktree=<that folder>`. Pass the folder as it sits in the site, such as `<root>/wp-content/plugins/<name>`. The script records the git worktree holding it, or keeps the site when it isn't in git, and refuses a folder outside the site.
+   - When the task is done, ask once whether to save a waypoint, suggesting a one-line note. Save it only if the user says yes.
 
 ## Verification
 
@@ -79,6 +81,8 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
 - **A site is missing from the list:** read `notes` for sources that could not be read, then scan its parent folder with `--roots=<folder>`.
 - **The current context is ignored:** its folder is no longer available. If a note says only the worktree is gone, offer its site. Otherwise continue to step 3.
 - **`forget` matches several contexts:** it lists their ids. Ask which one, then pass its id.
+- **The saved file is locked:** another session is writing to it. Run the command again. If it stays locked, tell the user which lock file to delete.
+- **`notes` says saved entries were skipped:** the file had incomplete entries, perhaps from a hand edit. Report the note; the rest still works.
 - **A script is missing or fails:** first check that its path was built from this skill's folder, not the current folder. If it is still missing, tell the user which one. Without discovery, ask for a path. Without triage, do not save or write to the project.
 - **The site doesn't run:** being found or saved doesn't mean a site works. Report any error met during the work.
 

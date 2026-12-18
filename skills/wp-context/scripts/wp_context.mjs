@@ -29,8 +29,8 @@ const ENVIRONMENTS = [
 const INFERRED_FROM = ["flag", "prompt-user"];
 
 const COMMANDS = {
-  show: [],
-  list: [],
+  show: ["session"],
+  list: ["session"],
   history: ["limit"],
   set: ["path", "site", "environment", "inferred-from", "worktree", "session"],
   save: ["note", "job", "session"],
@@ -53,14 +53,15 @@ const HELP = [
   "              environment: " + ENVIRONMENTS.join(", "),
   "              inferred-from: " + INFERRED_FROM.join(" or "),
   "            Add --worktree=<folder> to select the git worktree holding that folder, on that site.",
-  "            --worktree=<folder> alone uses the current context's site.",
+  "            The folder must be in the site, or already saved as one of its contexts.",
   "  save      Save a waypoint for the current context: --note=<text> [--job=<text>].",
   "  clear     Unset the current context. Saved contexts are kept.",
   "  forget    Remove a saved context and its waypoints: --context=<id, path or name>.",
   "",
-  "set, save, clear and forget take --session=<id> when the session id isn't in the environment.",
+  "Every command but history takes --session=<id> when the session id isn't in the environment.",
   "",
-  "State is stored in ~/.wp-agent-skills/context.json, or in the file named by WP_CONTEXT_FILE.",
+  "State is stored in ~/.wp-agent-skills/contexts.json, or in the file named by WP_CONTEXT_FILE.",
+  "The site saved by an earlier version in ~/.wp-agent-skills/context.json is brought over once and left as it was.",
   "",
 ].join("\n");
 
@@ -76,31 +77,72 @@ function expandHome(p) {
   return p.replace(/^~(?=$|[\\/])/, () => os.homedir());
 }
 
+function realOrNull(p) {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return null;
+  }
+}
+
+function isInsideOrSame(child, parent) {
+  const rel = path.relative(parent, child);
+  return rel === "" || (rel.split(path.sep)[0] !== ".." && !path.isAbsolute(rel));
+}
+
+// Notes about the saved file, added to whatever the command reports.
+const readNotes = [];
+
 function now() {
   return new Date().toISOString();
 }
 
-function getStateFile() {
-  if (process.env.WP_CONTEXT_FILE) return path.resolve(process.env.WP_CONTEXT_FILE);
+// Copies of version 0.1.0 read and write context.json and stop at any version but 1, so this version keeps
+// its own file and only reads context.json to bring over the site saved there.
+function legacyFile() {
   return path.join(os.homedir(), ".wp-agent-skills", "context.json");
 }
 
-// Codex first: a Codex started from Claude Code inherits CLAUDE_CODE_SESSION_ID.
-function getClient(sessionOption) {
-  if (process.env.CODEX_THREAD_ID) {
-    return { name: "codex", session: sessionOption || process.env.CODEX_THREAD_ID };
-  }
-  if (process.env.CLAUDE_CODE_SESSION_ID) {
-    return { name: "claude-code", session: sessionOption || process.env.CLAUDE_CODE_SESSION_ID };
-  }
-  return { name: null, session: sessionOption || null };
+function getStateFile() {
+  if (process.env.WP_CONTEXT_FILE) return path.resolve(process.env.WP_CONTEXT_FILE);
+  return path.join(os.homedir(), ".wp-agent-skills", "contexts.json");
 }
 
-function resumeCommand(client) {
-  if (!client || !client.session) return null;
-  if (client.name === "codex") return "codex resume " + client.session;
-  if (client.name === "claude-code") return "claude --resume " + client.session;
+// The tool running this script: the nearest claude or codex process above it. A tool started from the
+// other inherits the other's session variable, so the variables alone can't tell which one is running.
+function findClientProcess() {
+  if (process.platform === "win32") return null;
+  let pid = process.ppid;
+  for (let depth = 0; depth < 15 && pid > 1; depth += 1) {
+    const result = spawnSync("ps", ["-o", "ppid=,args=", "-p", String(pid)], { encoding: "utf8", timeout: 2000 });
+    const match = result.status === 0 ? result.stdout.trim().match(/^(\d+)\s+(.*)$/s) : null;
+    if (!match) return null;
+    const words = match[2].split(/\s+/).slice(0, 2).map((word) => path.basename(word).toLowerCase());
+    if (words.includes("codex")) return "codex";
+    if (words.includes("claude")) return "claude-code";
+    pid = Number(match[1]);
+  }
   return null;
+}
+
+function getClient(sessionOption) {
+  const ids = { codex: process.env.CODEX_THREAD_ID, "claude-code": process.env.CLAUDE_CODE_SESSION_ID };
+  // Without a process to go by, Codex first: a Codex started from Claude Code inherits CLAUDE_CODE_SESSION_ID.
+  const name = findClientProcess() ?? (ids.codex ? "codex" : ids["claude-code"] ? "claude-code" : null);
+  return { name, session: sessionOption || (name && ids[name]) || null };
+}
+
+function shellQuote(value) {
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+
+// Claude Code finds a session only from the folder it was started in, so the command starts there.
+function resumeCommand(client, cwd) {
+  if (!client || !client.session) return null;
+  const tool = { codex: "codex resume ", "claude-code": "claude --resume " }[client.name];
+  if (!tool) return null;
+  const command = tool + shellQuote(client.session);
+  return typeof cwd === "string" && cwd ? "cd " + shellQuote(cwd) + " && " + command : command;
 }
 
 function git(cwd, args) {
@@ -110,13 +152,15 @@ function git(cwd, args) {
 }
 
 // The worktree holding a folder: its top folder, its shared git folder and its branch.
+// --git-common-dir can be relative to the folder, and git before 2.31 has no --path-format option.
 function findWorktree(folder) {
   const top = git(folder, ["rev-parse", "--show-toplevel"]);
-  if (!top) return null;
-  const common = git(folder, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  const topPath = top ? realOrNull(top) : null;
+  if (!topPath) return null;
+  const common = git(folder, ["rev-parse", "--git-common-dir"]);
   return {
-    path: fs.realpathSync.native(top),
-    repo: common ? fs.realpathSync.native(common) : null,
+    path: topPath,
+    repo: common ? realOrNull(path.resolve(folder, common)) : null,
     branch: git(folder, ["rev-parse", "--abbrev-ref", "HEAD"]),
   };
 }
@@ -131,13 +175,7 @@ function emptyState() {
 
 // Returns a version 2 state. A version 1 file becomes one site context.
 function upgrade(state, file) {
-  if (state.version === STATE_VERSION) {
-    for (const key of ["contexts", "history", "waypoints"]) {
-      if (!Array.isArray(state[key])) state[key] = [];
-    }
-    if (state.current !== null && typeof state.current !== "string") state.current = null;
-    return state;
-  }
+  if (state.version === STATE_VERSION) return cleanState(state);
   if (state.version !== undefined && state.version !== 1) {
     throw new Error(file + " has version " + JSON.stringify(state.version) + "; this script supports versions 1 and " + STATE_VERSION + ".");
   }
@@ -165,13 +203,65 @@ function upgrade(state, file) {
   return next;
 }
 
+const isText = (value) => typeof value === "string" && value !== "";
+
+// Drops entries that miss a required field, so a hand-edited or partly written file can still be read, and
+// merges contexts that share a folder, which earlier builds could record twice, once per kind.
+function cleanState(state) {
+  let dropped = 0;
+  const keep = (items, isValid) => {
+    const list = Array.isArray(items) ? items : [];
+    const valid = list.filter((item) => item && typeof item === "object" && isValid(item));
+    dropped += list.length - valid.length;
+    return valid;
+  };
+  const contexts = keep(state.contexts, (c) => isText(c.id) && (c.kind === "site" || c.kind === "worktree") && isText(c.path) && isText(c.site) && isText(c.sitePath));
+  const renamed = new Map();
+  const byPath = new Map();
+  for (const c of contexts) {
+    const context = {
+      id: c.id, kind: c.kind, path: c.path, repo: isText(c.repo) ? c.repo : null,
+      site: c.site, sitePath: c.sitePath,
+      environment: ENVIRONMENTS.includes(c.environment) ? c.environment : "web-root",
+      inferredFrom: INFERRED_FROM.includes(c.inferredFrom) ? c.inferredFrom : "flag",
+      sites: Array.isArray(c.sites) ? c.sites.filter(isText) : [],
+      firstUsedAt: isText(c.firstUsedAt) ? c.firstUsedAt : null,
+      lastUsedAt: isText(c.lastUsedAt) ? c.lastUsedAt : null,
+      uses: Number.isInteger(c.uses) && c.uses > 0 ? c.uses : 0,
+    };
+    if (!context.sites.includes(context.sitePath)) context.sites.push(context.sitePath);
+    const kept = byPath.get(context.path);
+    if (!kept) {
+      byPath.set(context.path, context);
+      continue;
+    }
+    // Keep the newer entry's site, and the worktree kind if either was one.
+    const newer = (context.lastUsedAt || "") > (kept.lastUsedAt || "");
+    if (newer) Object.assign(kept, { site: context.site, sitePath: context.sitePath, environment: context.environment, inferredFrom: context.inferredFrom, lastUsedAt: context.lastUsedAt });
+    if (context.kind === "worktree") Object.assign(kept, { kind: "worktree", repo: context.repo || kept.repo });
+    kept.uses += context.uses;
+    kept.sites = [...new Set([...kept.sites, ...context.sites])];
+    if (!kept.firstUsedAt || (context.firstUsedAt && context.firstUsedAt < kept.firstUsedAt)) kept.firstUsedAt = context.firstUsedAt;
+    renamed.set(context.id, kept.id);
+  }
+  const idOf = (id) => renamed.get(id) ?? id;
+  const next = { ...state, version: STATE_VERSION, contexts: [...byPath.values()] };
+  const ids = new Set(next.contexts.map((c) => c.id));
+  next.waypoints = keep(state.waypoints, (w) => isText(w.id) && isText(w.context) && isText(w.at) && isText(w.note) && ids.has(idOf(w.context)))
+    .map((w) => ({ ...w, context: idOf(w.context) }));
+  next.history = keep(state.history, (h) => isText(h.at) && isText(h.action)).map((h) => ({ ...h, context: isText(h.context) ? idOf(h.context) : null }));
+  next.current = isText(state.current) ? idOf(state.current) : null;
+  if (dropped > 0) readNotes.push("Skipped " + dropped + " saved " + (dropped === 1 ? "entry" : "entries") + " with missing or invalid fields. They are removed at the next change.");
+  return next;
+}
+
 // Returns an empty state when nothing has been stored yet. Throws when the file can't be read.
 function readState(file) {
   let contents;
   try {
     contents = fs.readFileSync(file, "utf8");
   } catch (err) {
-    if (err.code === "ENOENT") return emptyState();
+    if (err.code === "ENOENT") return readLegacy(file);
     throw new Error("Could not read " + file + ": " + err.message);
   }
   if (contents.trim() === "") return emptyState();
@@ -185,6 +275,55 @@ function readState(file) {
     throw new Error(file + " does not hold a JSON object.");
   }
   return upgrade(state, file);
+}
+
+// With no file of its own yet, this version starts from the site that version 0.1.0 saved, if any.
+function readLegacy(file) {
+  const legacy = legacyFile();
+  if (process.env.WP_CONTEXT_FILE || file === legacy) return emptyState();
+  let state;
+  try {
+    state = JSON.parse(fs.readFileSync(legacy, "utf8"));
+  } catch {
+    return emptyState();
+  }
+  if (!state || typeof state !== "object" || state.version !== 1) return emptyState();
+  const next = upgrade(state, legacy);
+  if (next.current) readNotes.push("Brought over the site saved by an earlier version in " + legacy + ", which is left as it was.");
+  return next;
+}
+
+// Holds a lock file while the state is read, changed and written, so that two sessions writing at once
+// can't drop each other's changes. A lock older than 30 seconds was left by a process that died.
+function withLock(file, fn) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const lock = file + ".lock";
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    try {
+      fs.closeSync(fs.openSync(lock, "wx"));
+      break;
+    } catch (err) {
+      if (err.code !== "EEXIST") throw new Error("Could not lock " + file + ": " + err.message);
+    }
+    try {
+      if (Date.now() - fs.statSync(lock).mtimeMs > 30000) {
+        fs.rmSync(lock, { force: true });
+        continue;
+      }
+    } catch {
+      continue;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(file + " is locked by another session. Try again, or delete " + lock + " if no session is using it.");
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+  try {
+    return fn();
+  } finally {
+    fs.rmSync(lock, { force: true });
+  }
 }
 
 function readForWrite(file) {
@@ -237,7 +376,7 @@ function describe(state, context, client) {
     waypoints: waypoints.length,
     latestWaypoint: latest && {
       ...latest,
-      resume: resumeCommand(latest.client),
+      resume: resumeCommand(latest.client, latest.cwd),
       fromOtherSession: Boolean(latest.client && latest.client.session && latest.client.session !== client.session),
     },
   };
@@ -246,7 +385,9 @@ function describe(state, context, client) {
 function findContexts(state, query) {
   const wanted = query.trim();
   const asPath = path.isAbsolute(expandHome(wanted)) ? path.resolve(expandHome(wanted)) : null;
-  const exact = state.contexts.filter((c) => c.id === wanted || c.path === asPath);
+  // Saved paths have their links resolved, so resolve the query too.
+  const realPath = asPath ? realOrNull(asPath) : null;
+  const exact = state.contexts.filter((c) => c.id === wanted || (asPath && (c.path === asPath || c.path === realPath)));
   if (exact.length > 0) return exact;
   const lower = wanted.toLowerCase();
   return state.contexts.filter((c) => c.site.toLowerCase() === lower || path.basename(c.path).toLowerCase() === lower);
@@ -302,30 +443,31 @@ function set(file, options, client) {
   const state = readForWrite(file);
   const before = state.contexts.find((c) => c.id === state.current) || null;
   const siteKeys = ["path", "site", "environment", "inferred-from"];
-  const given = siteKeys.filter((k) => options[k]);
   const notes = [];
 
-  let siteInfo;
-  if (given.length === 0 && options.worktree) {
-    if (!before) throw new Error("--worktree alone needs a current context to take the site from. Add --path, --site, --environment and --inferred-from.");
-    siteInfo = { site: before.site, sitePath: before.sitePath, environment: before.environment, inferredFrom: before.inferredFrom };
-  } else {
-    const missing = siteKeys.filter((k) => !options[k]);
-    if (missing.length > 0) throw new Error("Missing a value for " + missing.map((k) => "--" + k).join(", ") + ".");
-    assertAllowed("environment", options.environment, ENVIRONMENTS);
-    assertAllowed("inferred-from", options["inferred-from"], INFERRED_FROM);
-    const folder = expandHome(options.path);
-    if (!existsDir(folder)) throw new Error("--path is not an existing folder: " + options.path);
-    siteInfo = { site: options.site, sitePath: fs.realpathSync.native(folder), environment: options.environment, inferredFrom: options["inferred-from"] };
-  }
+  // The site is always given, so a worktree is never recorded under whichever site happens to be current.
+  const missing = siteKeys.filter((k) => !options[k]);
+  if (missing.length > 0) throw new Error("Missing a value for " + missing.map((k) => "--" + k).join(", ") + ".");
+  assertAllowed("environment", options.environment, ENVIRONMENTS);
+  assertAllowed("inferred-from", options["inferred-from"], INFERRED_FROM);
+  const siteFolder = path.resolve(expandHome(options.path));
+  if (!existsDir(siteFolder)) throw new Error("--path is not an existing folder: " + options.path);
+  const siteInfo = { site: options.site, sitePath: fs.realpathSync.native(siteFolder), environment: options.environment, inferredFrom: options["inferred-from"] };
 
   let kind = "site";
   let contextPath = siteInfo.sitePath;
   let repo = null;
   if (options.worktree) {
-    const folder = expandHome(options.worktree);
+    const folder = path.resolve(expandHome(options.worktree));
     if (!existsDir(folder)) throw new Error("--worktree is not an existing folder: " + options.worktree);
     const worktree = findWorktree(folder);
+    // A plugin can be a link to a repo outside the site, so the folder counts as given, before links are resolved.
+    const real = realOrNull(folder);
+    const inSite = [siteFolder, siteInfo.sitePath].some((root) => isInsideOrSame(folder, root) || (real && isInsideOrSame(real, root)));
+    const savedForSite = worktree && state.contexts.some((c) => c.path === worktree.path && c.sites.includes(siteInfo.sitePath));
+    if (!inSite && !savedForSite) {
+      throw new Error("--worktree is not in the site at " + siteInfo.sitePath + ": " + options.worktree + ". Pass the folder inside the site, such as wp-content/plugins/<name>.");
+    }
     if (worktree) {
       kind = "worktree";
       contextPath = worktree.path;
@@ -337,11 +479,13 @@ function set(file, options, client) {
 
   const id = contextId(kind, contextPath);
   const stamp = now();
-  let context = state.contexts.find((c) => c.id === id);
+  // One context per folder: a site root that is also a git worktree stays one entry.
+  let context = state.contexts.find((c) => c.path === contextPath);
   if (!context) {
     context = { id, kind, path: contextPath, repo, sites: [], firstUsedAt: stamp, uses: 0 };
     state.contexts.push(context);
   }
+  if (kind === "worktree") context.kind = "worktree";
   Object.assign(context, siteInfo, { repo: repo || context.repo || null, lastUsedAt: stamp, uses: (context.uses || 0) + 1 });
   if (!context.sites.includes(siteInfo.sitePath)) context.sites.push(siteInfo.sitePath);
   // Keep a stable key order for readers.
@@ -351,8 +495,8 @@ function set(file, options, client) {
     sites: context.sites, firstUsedAt: context.firstUsedAt, lastUsedAt: context.lastUsedAt, uses: context.uses,
   };
   state.contexts[state.contexts.indexOf(context)] = ordered;
-  state.current = id;
-  record(state, before && before.id !== id ? "switch" : "select", id, client);
+  state.current = context.id;
+  record(state, before && before.id !== context.id ? "switch" : "select", context.id, client);
   writeState(file, state);
   return { current: describe(state, ordered, client), notes };
 }
@@ -437,8 +581,9 @@ function main() {
   const options = parseOptions(command, args);
   const file = getStateFile();
   const client = getClient(options.session);
-  const result = handlers[command](file, options, client);
-  const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...result };
+  const writes = ["set", "save", "clear", "forget"].includes(command);
+  const result = writes ? withLock(file, () => handlers[command](file, options, client)) : handlers[command](file, options, client);
+  const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...result, notes: [...(result.notes || []), ...readNotes] };
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 }
 

@@ -21,7 +21,7 @@ rm -rf ~/tmp/codex-download && mkdir -p ~/tmp/codex-download
 git archive HEAD | tar -x -C ~/tmp/codex-download
 ```
 
-- **`WP_CONTEXT_FILE`** keeps the contexts and waypoints you save while testing out of your real ones, in `~/.wp-agent-skills/context.json`. It applies only in this terminal, so start every Codex session below from it.
+- **`WP_CONTEXT_FILE`** keeps the contexts and waypoints you save while testing out of your real ones, in `~/.wp-agent-skills/contexts.json`. It applies only in this terminal, so start every Codex session below from it.
 - **`~/tmp/codex-wp-test`** gets the skills installed in `.codex/skills`.
 - **`~/tmp/codex-download`** is laid out like the zip download, with no skills installed. `git archive` copies only committed files.
 
