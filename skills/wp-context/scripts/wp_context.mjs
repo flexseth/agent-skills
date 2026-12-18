@@ -294,8 +294,10 @@ function contextName(context) {
 }
 
 // Stores the name too, so an entry still reads well after its context is forgotten.
-function record(state, action, contextIdValue, client) {
-  const name = contextName(state.contexts.find((c) => c.id === contextIdValue));
+// A save names the waypoint's site, which can differ from the context's latest one.
+function record(state, action, contextIdValue, client, site) {
+  const found = state.contexts.find((c) => c.id === contextIdValue);
+  const name = contextName(found && site ? { ...found, site } : found);
   state.history.push({ at: now(), context: contextIdValue, name, action, cwd: process.cwd(), client });
 }
 
@@ -481,7 +483,7 @@ function save(file, options, client) {
   };
   state.waypoints.push(waypoint);
   context.lastUsedAt = stamp;
-  record(state, "save", context.id, client);
+  record(state, "save", context.id, client, site.site);
   writeState(file, state);
   const current = state.contexts.find((c) => c.id === state.current);
   return { context: describe(state, context, client), current: current ? describe(state, current, client) : null, waypoint, notes: [] };

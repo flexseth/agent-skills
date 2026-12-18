@@ -376,3 +376,22 @@ test("review 2, finding 2: a waypoint keeps the site it was saved under", () => 
   const listed = run(box, "list").json.contexts.find((c) => c.id === id);
   assert.equal(listed.available, true);
 });
+
+test("review 3: a save's history entry names the waypoint's site", () => {
+  const box = sandbox();
+  const a = makeSite(box, "alpha");
+  const b = makeSite(box, "beta");
+  const { repo, link } = linkedRepo(box, a, "my-plugin");
+  const linkB = path.join(b, "wp-content", "plugins", "my-plugin");
+  fs.symlinkSync(repo, linkB);
+  const setA = run(box, "set", "--path=" + a, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--worktree=" + link);
+  assert.equal(setA.status, 0, setA.stderr);
+  const setB = run(box, "set", "--path=" + b, "--site=beta", "--environment=web-root", "--inferred-from=flag", "--worktree=" + linkB);
+  assert.equal(setB.status, 0, setB.stderr);
+  const id = setA.json.current.id;
+  const onA = run(box, "save", "--context=" + id, "--site=alpha", "--site-path=" + a, "--note=on A");
+  assert.equal(onA.status, 0, onA.stderr);
+  const last = JSON.parse(fs.readFileSync(box.file, "utf8")).history.at(-1);
+  assert.equal(last.action, "save");
+  assert.equal(last.name, "my-plugin on alpha");
+});
