@@ -13,10 +13,11 @@ Use `triage.project.kind` and the strongest signals:
 - `wp-block-plugin` → Gutenberg block development in a plugin (block.json, build pipeline).
 - `wp-plugin` / `wp-mu-plugin` → plugin workflows (hooks, admin, settings, cron, REST, security).
 - `gutenberg` → Gutenberg monorepo workflows (packages, tooling, docs).
+- `wp-env` → a wp-env project that maps plugins or themes from other folders into WordPress. `wpEnv` lists those folders, and the work goes in one of them.
 - `unknown`, or `signals.isAgentSkillsLibrary` is true → no project here. For work that needs a site, route to `wp-context` before writing anything.
 
 If multiple kinds match, prefer the most specific:
-`gutenberg` > `wp-core` > `wp-site` > `wp-block-theme` > `wp-block-plugin` > `wp-theme` > `wp-plugin`.
+`gutenberg` > `wp-core` > `wp-site` > `wp-block-theme` > `wp-block-plugin` > `wp-theme` > `wp-plugin` > `wp-env`.
 
 ## Step 2: route by user intent (keywords)
 

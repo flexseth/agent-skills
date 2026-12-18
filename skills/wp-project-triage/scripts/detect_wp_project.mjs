@@ -307,6 +307,127 @@ function askActiveTheme(repoRoot, themesDir, isStudioSite) {
   return slug ? { activeTheme: slug, note: null } : unknown(`${command} did not name a theme in wp-content/themes`);
 }
 
+function isInsideFolder(child, parent) {
+  const rel = path.relative(parent, child);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+// True when Studio knows this folder as one of its sites. Studio's config also holds each site's admin password,
+// so read only the paths.
+function isListedStudioSite(repoRoot) {
+  try {
+    const config = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".studio", "config.json"), "utf8"));
+    const target = fs.realpathSync(repoRoot);
+    return (Array.isArray(config?.sites) ? config.sites : []).some((site) => {
+      try {
+        return typeof site?.path === "string" && fs.realpathSync(site.path) === target;
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
+// Combines two wp-env configs the way wp-env does: mappings merge key by key, each environment merges
+// recursively, and any other setting, such as the plugins or themes list, is replaced.
+function mergeWpEnvConfig(base, next) {
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(next ?? {})) {
+    if (key === "mappings") merged.mappings = { ...(base.mappings ?? {}), ...(value ?? {}) };
+    else if (key === "env") {
+      merged.env = { ...(base.env ?? {}) };
+      for (const [name, envConfig] of Object.entries(value ?? {})) {
+        merged.env[name] = mergeWpEnvConfig(merged.env[name] ?? {}, envConfig);
+      }
+    } else merged[key] = value;
+  }
+  return merged;
+}
+
+// The plugin and theme folders that a wp-env project maps into WordPress, from .wp-env.json merged with
+// .wp-env.override.json, for both the development and tests environments, or null when it maps none.
+// Sources that aren't local folders, such as GitHub repos and zip URLs, are skipped, and so is the
+// project root, which triage already describes.
+function readWpEnvFolders(repoRoot) {
+  let config = null;
+  for (const name of [".wp-env.json", ".wp-env.override.json"]) {
+    const text = readFileSafe(path.join(repoRoot, name));
+    if (text === null) continue;
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === "object") config = mergeWpEnvConfig(config ?? {}, parsed);
+    } catch {
+      // A file wp-env can't read either.
+    }
+  }
+  if (!config) return null;
+
+  const found = { plugins: new Set(), themes: new Set() };
+  const localDir = (source) => {
+    if (typeof source !== "string" || !/^(?:\.|~[\\/]|\/|[A-Za-z]:[\\/])/.test(source)) return null;
+    const full = path.resolve(repoRoot, source.replace(/^~(?=[\\/])/, () => os.homedir()));
+    return existsDir(full) ? full : null;
+  };
+  const childDirs = (dir) =>
+    listDir(dir)
+      .filter((name) => !name.startsWith(".") && name !== "node_modules" && existsDir(path.join(dir, name)))
+      .map((name) => path.join(dir, name));
+  const TYPES = { plugins: "plugins", "mu-plugins": "plugins", themes: "themes" };
+
+  const { env, ...shared } = config;
+  for (const name of ["development", "tests"]) {
+    const effective = mergeWpEnvConfig(shared, env?.[name] ?? {});
+    // Each slot, such as plugins/my-plugin, holds the folder WordPress loads there. A mapping of a whole
+    // folder fills slots first, and a mapping or list entry for one plugin or theme replaces its slot.
+    const slots = new Map();
+    const fill = (folder, dir) => {
+      for (const child of childDirs(dir)) slots.set(`${folder}/${path.basename(child)}`, child);
+    };
+    const mappings = Object.entries(effective.mappings ?? {}).map(([target, source]) => [
+      target.replace(/\\/g, "/").replace(/^\/+|\/+$/g, ""),
+      localDir(source),
+    ]);
+    for (const [target, dir] of mappings) {
+      if (!dir) continue;
+      if (target === "wp-content") {
+        for (const folder of Object.keys(TYPES)) fill(folder, path.join(dir, folder));
+      } else {
+        const folder = target.match(/^wp-content\/(plugins|mu-plugins|themes)$/)?.[1];
+        if (folder) fill(folder, dir);
+      }
+    }
+    for (const [type, folder] of [["plugins", "plugins"], ["themes", "themes"]]) {
+      for (const source of Array.isArray(effective[type]) ? effective[type] : []) {
+        const dir = localDir(source);
+        if (dir) slots.set(`${folder}/${path.basename(dir)}`, dir);
+      }
+    }
+    for (const [target, dir] of mappings) {
+      const slot = target.match(/^wp-content\/((?:plugins|mu-plugins|themes)\/[^/]+)$/)?.[1];
+      if (slot && dir) slots.set(slot, dir);
+    }
+    for (const [slot, dir] of slots) {
+      if (dir !== repoRoot) found[TYPES[slot.split("/")[0]]].add(dir);
+    }
+  }
+  if (found.plugins.size === 0 && found.themes.size === 0) return null;
+
+  const shown = (dir) => (isInsideFolder(dir, repoRoot) ? path.relative(repoRoot, dir) : dir);
+  const describe = (dir, name) => ({ path: shown(dir), name: name || path.basename(dir), blockCount: countBlocks(dir).blockCount });
+  const pluginName = (dir) =>
+    listDir(dir)
+      .filter((file) => file.toLowerCase().endsWith(".php"))
+      .map((file) => readHeader(path.join(dir, file), "Plugin Name"))
+      .find(Boolean);
+  const byPath = (a, b) => a.path.localeCompare(b.path, "en");
+  return {
+    plugins: [...found.plugins].map((dir) => describe(dir, pluginName(dir))).sort(byPath),
+    themes: [...found.themes].map((dir) => describe(dir, readHeader(path.join(dir, "style.css"), "Theme Name"))).sort(byPath),
+  };
+}
+
 function isCoreDevCheckout(dir) {
   return (
     existsDir(path.join(dir, "src", "wp-includes")) &&
@@ -366,14 +487,21 @@ function setsCustomContentDir(repoRoot) {
   return !(isDefault && path.dirname(config) === repoRoot);
 }
 
+// A core development checkout keeps its version.php under src/.
+// True when wp-config.php moves the plugins folder somewhere other than wp-content/plugins.
+function setsCustomPluginDir(repoRoot) {
+  const value = (readFileSafe(findWpConfig(repoRoot)) ?? "").match(/^[ \t]*define\(\s*['"]WP_PLUGIN_DIR['"]\s*,(.*)$/m)?.[1];
+  if (value === undefined) return false;
+  return !/^\s*WP_CONTENT_DIR\s*\.\s*['"]\/plugins\/?['"]\s*\)/.test(value);
+}
+
 function guessWpCoreVersionFromCheckout(repoRoot) {
-  const versionPhp = path.join(repoRoot, "wp-includes", "version.php");
-  if (!existsFile(versionPhp)) return { value: null, source: null };
-  const contents = readFileSafe(versionPhp, 64 * 1024);
+  const source = ["wp-includes/version.php", "src/wp-includes/version.php"].find((p) => existsFile(path.join(repoRoot, p)));
+  if (!source) return { value: null, source: null };
+  const contents = readFileSafe(path.join(repoRoot, source), 64 * 1024);
   if (!contents) return { value: null, source: null };
   const match = contents.match(/\$wp_version\s*=\s*'([^']+)'/);
-  if (!match) return { value: null, source: "wp-includes/version.php" };
-  return { value: match[1], source: "wp-includes/version.php" };
+  return { value: match ? match[1] : null, source };
 }
 
 function guessGutenbergVersion(repoRoot) {
@@ -456,7 +584,7 @@ function detectConfigConstants(repoRoot) {
   };
 }
 
-function detectKinds(repoRoot, signals) {
+function detectKinds(repoRoot, signals, wpEnv) {
   if (signals.isAgentSkillsLibrary) return { kind: ["unknown"], primary: "unknown" };
 
   const kinds = new Set();
@@ -468,6 +596,8 @@ function detectKinds(repoRoot, signals) {
   if (signals.detectedPluginName) kinds.add(signals.isBlockPlugin ? "wp-block-plugin" : "wp-plugin");
   if (signals.hasMuPluginsDir) kinds.add("wp-mu-plugin");
 
+  // A wp-env project with no plugin or theme of its own at the root.
+  if (kinds.size === 0 && wpEnv) kinds.add("wp-env");
   if (kinds.size === 0) kinds.add("unknown");
 
   const priority = [
@@ -479,6 +609,7 @@ function detectKinds(repoRoot, signals) {
     "wp-theme",
     "wp-mu-plugin",
     "wp-plugin",
+    "wp-env",
     "unknown",
   ];
   let primary = "unknown";
@@ -741,7 +872,13 @@ function main() {
   const hasSqliteDropin = /SQLITE_DB_DROPIN_VERSION|Plugin Name:\s*SQLite/i.test(
     readFileSafe(path.join(wpContentRoot, "db.php")) ?? ""
   );
-  const isStudioSite = isSite && (existsFile(path.join(repoRoot, "STUDIO.md")) || hasSqliteDropin);
+  // Other tools also use the SQLite drop-in, so on its own it counts only in Studio's default sites folder.
+  const isStudioSite =
+    isSite &&
+    (existsFile(path.join(repoRoot, "STUDIO.md")) ||
+      existsFile(path.join(muPluginsDir, "99-studio-loader.php")) ||
+      isListedStudioSite(repoRoot) ||
+      (hasSqliteDropin && isInsideFolder(repoRoot, path.join(os.homedir(), "Studio"))));
 
   const phpunitXml = [];
   for (const candidate of ["phpunit.xml", "phpunit.xml.dist"]) {
@@ -835,7 +972,8 @@ function main() {
     scanTruncated,
   };
 
-  const { kind, primary } = detectKinds(repoRoot, signals);
+  const wpEnv = readWpEnvFolders(repoRoot);
+  const { kind, primary } = detectKinds(repoRoot, signals, wpEnv);
 
   const versions = {
     wordpress: {
@@ -872,6 +1010,11 @@ function main() {
       if (setsCustomContentDir(repoRoot)) {
         wpContentNotes.push(
           "wp-config.php sets WP_CONTENT_DIR, so WordPress may load plugins and themes from another folder than wp-content. Find that folder before using wpContent or defaultTarget."
+        );
+      }
+      if (setsCustomPluginDir(repoRoot)) {
+        wpContentNotes.push(
+          "wp-config.php sets WP_PLUGIN_DIR, so WordPress may load plugins from another folder than wp-content/plugins. Find that folder before using wpContent.plugins or defaultTarget."
         );
       }
       const muOwners = [];
@@ -914,6 +1057,7 @@ function main() {
     project: { kind, primary, notes: [] },
     signals,
     wpContent: wpContentReport,
+    wpEnv,
     tooling,
     versions,
     recommendations,

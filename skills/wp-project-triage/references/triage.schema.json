@@ -31,7 +31,8 @@
               "wp-block-plugin",
               "wp-site",
               "wp-core",
-              "gutenberg"
+              "gutenberg",
+              "wp-env"
             ]
           }
         },
@@ -184,6 +185,16 @@
       },
       "additionalProperties": true
     },
+    "wpEnv": {
+      "description": "The plugin and theme folders that .wp-env.json, merged with .wp-env.override.json as wp-env merges them, maps into the development or tests environment, including the folders inside a mapped plugins, mu-plugins, themes or wp-content folder. Null when they map none. Remote sources and the project root itself are left out.",
+      "type": ["object", "null"],
+      "required": ["plugins", "themes"],
+      "properties": {
+        "plugins": { "$ref": "#/$defs/wpEnvFolders" },
+        "themes": { "$ref": "#/$defs/wpEnvFolders" }
+      },
+      "additionalProperties": true
+    },
     "tooling": {
       "type": "object",
       "required": ["php", "node", "tests"],
@@ -281,5 +292,20 @@
       "additionalProperties": true
     }
   },
-  "additionalProperties": true
+  "additionalProperties": true,
+  "$defs": {
+    "wpEnvFolders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "name", "blockCount"],
+        "properties": {
+          "path": { "description": "Relative to the project root when inside it, otherwise absolute.", "type": "string" },
+          "name": { "description": "From the plugin or theme header, or the folder name.", "type": "string" },
+          "blockCount": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": true
+      }
+    }
+  }
 }
