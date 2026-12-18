@@ -8,7 +8,7 @@ This covers any request for a block, plugin, theme, pattern, endpoint or site ch
 
 1. **Find their site.** Follow `skills/wp-context/SKILL.md`. Run its scripts from this folder:
    - `node skills/wordpress-router/scripts/find_wp_sites.mjs` lists local WordPress sites.
-   - `node skills/wp-context/scripts/wp_context.mjs show` shows the saved site.
+   - `node skills/wp-context/scripts/wp_context.mjs show` shows the current context and the recent ones.
    - `node skills/wp-project-triage/scripts/detect_wp_project.mjs --root="<full path to the site>"` checks the chosen site.
 
    Ask which site to use, and write nothing until the user has chosen.

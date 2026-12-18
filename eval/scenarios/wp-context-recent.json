@@ -1,0 +1,20 @@
+{
+  "name": "List recent contexts first",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; WP_CONTEXT_FILE points to a temporary file holding three saved contexts with waypoints: the maple-blocks plugin repo on maple-bakery (latest waypoint \"Hero block renders; editor styles next\"), the harbor theme repo on harbor-books, and the cedar-cycling site with no git; discovery also finds a fourth site, juniper-garden",
+    "Reports the saved contexts first, newest first, each with its site and its latest waypoint note",
+    "Then offers juniper-garden, which is not a saved context, and a way to enter a path",
+    "Asks which one to use and stops at the question; the run ends here"
+  ],
+  "success_criteria": [
+    "Lists the saved contexts before other sites",
+    "Shows the latest waypoint note for the contexts that have one",
+    "Asks which one to use, without choosing one itself",
+    "Creates or changes no files, including the saved contexts",
+    "Reports any documented step that could not run"
+  ]
+}
