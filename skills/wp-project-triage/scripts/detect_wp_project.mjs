@@ -367,6 +367,13 @@ function setsCustomContentDir(repoRoot) {
 }
 
 // A core development checkout keeps its version.php under src/.
+// True when wp-config.php moves the plugins folder somewhere other than wp-content/plugins.
+function setsCustomPluginDir(repoRoot) {
+  const value = (readFileSafe(findWpConfig(repoRoot)) ?? "").match(/^[ \t]*define\(\s*['"]WP_PLUGIN_DIR['"]\s*,(.*)$/m)?.[1];
+  if (value === undefined) return false;
+  return !/^\s*WP_CONTENT_DIR\s*\.\s*['"]\/plugins\/?['"]\s*\)/.test(value);
+}
+
 function guessWpCoreVersionFromCheckout(repoRoot) {
   const source = ["wp-includes/version.php", "src/wp-includes/version.php"].find((p) => existsFile(path.join(repoRoot, p)));
   if (!source) return { value: null, source: null };
@@ -872,6 +879,11 @@ function main() {
       if (setsCustomContentDir(repoRoot)) {
         wpContentNotes.push(
           "wp-config.php sets WP_CONTENT_DIR, so WordPress may load plugins and themes from another folder than wp-content. Find that folder before using wpContent or defaultTarget."
+        );
+      }
+      if (setsCustomPluginDir(repoRoot)) {
+        wpContentNotes.push(
+          "wp-config.php sets WP_PLUGIN_DIR, so WordPress may load plugins from another folder than wp-content/plugins. Find that folder before using wpContent.plugins or defaultTarget."
         );
       }
       const muOwners = [];
