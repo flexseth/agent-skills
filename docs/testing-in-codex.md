@@ -19,6 +19,7 @@ git archive HEAD | tar -x -C ~/tmp/codex-download
 ```
 
 - Codex saves contexts and waypoints to the same file as Claude Code, `~/.wp-agent-skills/contexts.json`, so what you save while testing shows up in your other sessions. That is what a hand-off between the two tools needs. Use `$wp-context show` to see what a test saved, and `$wp-context forget <name>` to remove a test context.
+- These steps also change your real current context: choosing a site makes it current, and `clear` unsets it. Note yours first with `node skills/wp-context/scripts/wp_context.mjs show` from your clone, and when you are done, run `$wp-context site=<name>` to make it current again.
 - **`~/tmp/codex-wp-test`** gets the skills installed in `.codex/skills`.
 - **`~/tmp/codex-download`** is laid out like the zip download, with no skills installed. `git archive` copies only committed files.
 
@@ -37,6 +38,8 @@ cd ~/tmp/codex-wp-test && codex
 | `$wp-context clear` | Unsets it; saved contexts are kept |
 | `Create a hello world block.` | Asks which site to use before writing anything |
 
+If you chose a site in the last row, type `$wp-context clear` before you quit, so that section 3 starts with no current context.
+
 When you choose a site, Codex may ask to write `~/.wp-agent-skills/contexts.json`, because it is outside the folder Codex started in. Allow it.
 
 To check the active theme, choose a site that is running and look for `wpContent.activeTheme` in the triage report. If the sandbox blocks `wp` or `studio wp`, the report says so in its notes.
@@ -46,6 +49,8 @@ To check the active theme, choose a site that is running and look for `wpContent
 ```bash
 cd ~/tmp/codex-download && codex
 ```
+
+This needs no current context. If you skipped section 2, run `node skills/wp-context/scripts/wp_context.mjs clear` from your clone first.
 
 Type `Create a hello world block.` Codex should say that this folder is not a WordPress site, run the scripts without `Cannot find module` errors, list your sites, and wait. It should not create files in the folder.
 
