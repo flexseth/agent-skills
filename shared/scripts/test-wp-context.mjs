@@ -304,3 +304,16 @@ test("review 2, finding 8: forget takes a path relative to the working folder", 
   assert.equal(byName.status, 0, byName.stderr);
   assert.equal(byName.json.forgotten.site, "alpha");
 });
+
+test("review 2, finding 9: save with an empty --context fails instead of using the current context", () => {
+  const box = sandbox();
+  const id = select(box, "alpha");
+  const before = fs.readFileSync(box.file, "utf8");
+  const empty = run(box, "save", "--context=", "--note=x");
+  assert.equal(empty.status, 1);
+  assert.match(empty.stderr, /--context needs a context id/);
+  assert.equal(fs.readFileSync(box.file, "utf8"), before);
+  const plain = run(box, "save", "--note=x");
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.json.waypoint.context, id);
+});

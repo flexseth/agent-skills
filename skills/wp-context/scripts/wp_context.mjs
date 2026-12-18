@@ -448,9 +448,10 @@ function set(file, options, client) {
 
 function save(file, options, client) {
   if (!options.note || !options.note.trim()) throw new Error("save needs --note=<text>.");
+  if (options.context === "") throw new Error("--context needs a context id.");
   const state = readForWrite(file);
   // A session passes the context it selected, because another session may have changed the current one since.
-  const id = options.context || state.current;
+  const id = options.context ?? state.current;
   const context = state.contexts.find((c) => c.id === id);
   if (!context && options.context) throw new Error("No saved context has the id \"" + options.context + "\". Run list to see them.");
   if (!context) throw new Error("No context is current. Select one with set first.");
