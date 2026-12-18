@@ -61,7 +61,6 @@ const HELP = [
   "Every command but history takes --session=<id> when the session id isn't in the environment.",
   "",
   "State is stored in ~/.wp-agent-skills/contexts.json, or in the file named by WP_CONTEXT_FILE.",
-  "The site saved by an earlier version in ~/.wp-agent-skills/context.json is brought over once and left as it was.",
   "",
 ].join("\n");
 
@@ -95,12 +94,6 @@ const readNotes = [];
 
 function now() {
   return new Date().toISOString();
-}
-
-// Copies of version 0.1.0 read and write context.json and stop at any version but 1, so this version keeps
-// its own file and only reads context.json to bring over the site saved there.
-function legacyFile() {
-  return path.join(os.homedir(), ".wp-agent-skills", "context.json");
 }
 
 function getStateFile() {
@@ -173,40 +166,9 @@ function emptyState() {
   return { version: STATE_VERSION, current: null, contexts: [], history: [], waypoints: [] };
 }
 
-// Returns a version 2 state. A version 1 file becomes one site context.
-function upgrade(state, file) {
-  if (state.version === STATE_VERSION) return cleanState(state);
-  if (state.version !== undefined && state.version !== 1) {
-    throw new Error(file + " has version " + JSON.stringify(state.version) + "; this script supports versions 1 and " + STATE_VERSION + ".");
-  }
-  const { version, current, ...rest } = state;
-  const next = { ...rest, ...emptyState() };
-  const old = current;
-  if (old && typeof old.path === "string" && typeof old.site === "string" && path.isAbsolute(old.path)) {
-    const id = contextId("site", old.path);
-    next.contexts.push({
-      id,
-      kind: "site",
-      path: old.path,
-      repo: null,
-      site: old.site,
-      sitePath: old.path,
-      environment: ENVIRONMENTS.includes(old.environment) ? old.environment : "web-root",
-      inferredFrom: INFERRED_FROM.includes(old.inferredFrom) ? old.inferredFrom : "flag",
-      sites: [old.path],
-      firstUsedAt: null,
-      lastUsedAt: null,
-      uses: 1,
-    });
-    next.current = id;
-  }
-  return next;
-}
-
 const isText = (value) => typeof value === "string" && value !== "";
 
-// Drops entries that miss a required field, so a hand-edited or partly written file can still be read, and
-// merges contexts that share a folder, which earlier builds could record twice, once per kind.
+// Drops entries that miss a required field, so a hand-edited or partly written file can still be read.
 function cleanState(state) {
   let dropped = 0;
   const keep = (items, isValid) => {
@@ -215,42 +177,26 @@ function cleanState(state) {
     dropped += list.length - valid.length;
     return valid;
   };
-  const contexts = keep(state.contexts, (c) => isText(c.id) && (c.kind === "site" || c.kind === "worktree") && isText(c.path) && isText(c.site) && isText(c.sitePath));
-  const renamed = new Map();
-  const byPath = new Map();
-  for (const c of contexts) {
-    const context = {
-      id: c.id, kind: c.kind, path: c.path, repo: isText(c.repo) ? c.repo : null,
-      site: c.site, sitePath: c.sitePath,
-      environment: ENVIRONMENTS.includes(c.environment) ? c.environment : "web-root",
-      inferredFrom: INFERRED_FROM.includes(c.inferredFrom) ? c.inferredFrom : "flag",
-      sites: Array.isArray(c.sites) ? c.sites.filter(isText) : [],
-      firstUsedAt: isText(c.firstUsedAt) ? c.firstUsedAt : null,
-      lastUsedAt: isText(c.lastUsedAt) ? c.lastUsedAt : null,
-      uses: Number.isInteger(c.uses) && c.uses > 0 ? c.uses : 0,
-    };
-    if (!context.sites.includes(context.sitePath)) context.sites.push(context.sitePath);
-    const kept = byPath.get(context.path);
-    if (!kept) {
-      byPath.set(context.path, context);
-      continue;
-    }
-    // Keep the newer entry's site, and the worktree kind if either was one.
-    const newer = (context.lastUsedAt || "") > (kept.lastUsedAt || "");
-    if (newer) Object.assign(kept, { site: context.site, sitePath: context.sitePath, environment: context.environment, inferredFrom: context.inferredFrom, lastUsedAt: context.lastUsedAt });
-    if (context.kind === "worktree") Object.assign(kept, { kind: "worktree", repo: context.repo || kept.repo });
-    kept.uses += context.uses;
-    kept.sites = [...new Set([...kept.sites, ...context.sites])];
-    if (!kept.firstUsedAt || (context.firstUsedAt && context.firstUsedAt < kept.firstUsedAt)) kept.firstUsedAt = context.firstUsedAt;
-    renamed.set(context.id, kept.id);
-  }
-  const idOf = (id) => renamed.get(id) ?? id;
-  const next = { ...state, version: STATE_VERSION, contexts: [...byPath.values()] };
-  const ids = new Set(next.contexts.map((c) => c.id));
-  next.waypoints = keep(state.waypoints, (w) => isText(w.id) && isText(w.context) && isText(w.at) && isText(w.note) && ids.has(idOf(w.context)))
-    .map((w) => ({ ...w, context: idOf(w.context) }));
-  next.history = keep(state.history, (h) => isText(h.at) && isText(h.action)).map((h) => ({ ...h, context: isText(h.context) ? idOf(h.context) : null }));
-  next.current = isText(state.current) ? idOf(state.current) : null;
+  const contexts = keep(state.contexts, (c) => isText(c.id) && (c.kind === "site" || c.kind === "worktree") && isText(c.path) && isText(c.site) && isText(c.sitePath))
+    .map((c) => {
+      const context = {
+        id: c.id, kind: c.kind, path: c.path, repo: isText(c.repo) ? c.repo : null,
+        site: c.site, sitePath: c.sitePath,
+        environment: ENVIRONMENTS.includes(c.environment) ? c.environment : "web-root",
+        inferredFrom: INFERRED_FROM.includes(c.inferredFrom) ? c.inferredFrom : "flag",
+        sites: Array.isArray(c.sites) ? c.sites.filter(isText) : [],
+        firstUsedAt: isText(c.firstUsedAt) ? c.firstUsedAt : null,
+        lastUsedAt: isText(c.lastUsedAt) ? c.lastUsedAt : null,
+        uses: Number.isInteger(c.uses) && c.uses > 0 ? c.uses : 0,
+      };
+      if (!context.sites.includes(context.sitePath)) context.sites.push(context.sitePath);
+      return context;
+    });
+  const ids = new Set(contexts.map((c) => c.id));
+  const next = { ...state, version: STATE_VERSION, contexts };
+  next.waypoints = keep(state.waypoints, (w) => isText(w.id) && isText(w.context) && isText(w.at) && isText(w.note) && ids.has(w.context));
+  next.history = keep(state.history, (h) => isText(h.at) && isText(h.action)).map((h) => ({ ...h, context: isText(h.context) ? h.context : null }));
+  next.current = isText(state.current) ? state.current : null;
   if (dropped > 0) readNotes.push("Skipped " + dropped + " saved " + (dropped === 1 ? "entry" : "entries") + " with missing or invalid fields. They are removed at the next change.");
   return next;
 }
@@ -261,7 +207,7 @@ function readState(file) {
   try {
     contents = fs.readFileSync(file, "utf8");
   } catch (err) {
-    if (err.code === "ENOENT") return readLegacy(file);
+    if (err.code === "ENOENT") return emptyState();
     throw new Error("Could not read " + file + ": " + err.message);
   }
   if (contents.trim() === "") return emptyState();
@@ -274,23 +220,10 @@ function readState(file) {
   if (state === null || typeof state !== "object" || Array.isArray(state)) {
     throw new Error(file + " does not hold a JSON object.");
   }
-  return upgrade(state, file);
-}
-
-// With no file of its own yet, this version starts from the site that version 0.1.0 saved, if any.
-function readLegacy(file) {
-  const legacy = legacyFile();
-  if (process.env.WP_CONTEXT_FILE || file === legacy) return emptyState();
-  let state;
-  try {
-    state = JSON.parse(fs.readFileSync(legacy, "utf8"));
-  } catch {
-    return emptyState();
+  if (state.version !== STATE_VERSION) {
+    throw new Error(file + " has version " + JSON.stringify(state.version) + "; this script supports version " + STATE_VERSION + ".");
   }
-  if (!state || typeof state !== "object" || state.version !== 1) return emptyState();
-  const next = upgrade(state, legacy);
-  if (next.current) readNotes.push("Brought over the site saved by an earlier version in " + legacy + ", which is left as it was.");
-  return next;
+  return cleanState(state);
 }
 
 // Holds a lock file while the state is read, changed and written, so that two sessions writing at once
