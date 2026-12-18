@@ -106,13 +106,65 @@ function getRepoRoot(argv) {
   return root;
 }
 
+function isPhp(p) {
+  return p.toLowerCase().endsWith(".php");
+}
+
+function listPhp(dir) {
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((ent) => ent.isFile() && isPhp(ent.name))
+      .map((ent) => path.join(dir, ent.name));
+  } catch {
+    return [];
+  }
+}
+
+function listDirs(dir) {
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((ent) => ent.isDirectory() && !DEFAULT_IGNORES.has(ent.name))
+      .map((ent) => path.join(dir, ent.name));
+  } catch {
+    return [];
+  }
+}
+
+// A full site: read headers only where WordPress does, so core files and
+// drop-ins such as wp-content/db.php are not reported as plugins.
+function sitePluginFiles(repoRoot) {
+  const pluginsDir = path.join(repoRoot, "wp-content", "plugins");
+  const muDir = path.join(repoRoot, "wp-content", "mu-plugins");
+  const files = [...listPhp(pluginsDir)];
+  for (const dir of listDirs(pluginsDir)) files.push(...listPhp(dir));
+  const mustUse = new Set(listPhp(muDir));
+  return { files: [...files, ...mustUse], mustUse };
+}
+
+function isWordPressSite(repoRoot) {
+  return existsDir(path.join(repoRoot, "wp-includes")) || Boolean(statSafe(path.join(repoRoot, "wp-load.php")));
+}
+
 function main() {
   const repoRoot = getRepoRoot(process.argv.slice(2));
+  const notes = [];
+  let phpFiles;
+  let truncated = false;
+  let mustUse = new Set();
+  let scope = "folder";
 
-  const { results: phpFiles, truncated } = findFilesRecursive(repoRoot, (p) => p.toLowerCase().endsWith(".php"), {
-    maxFiles: 5000,
-    maxDepth: 10,
-  });
+  if (isWordPressSite(repoRoot) && existsDir(path.join(repoRoot, "wp-content", "plugins"))) {
+    scope = "site";
+    ({ files: phpFiles, mustUse } = sitePluginFiles(repoRoot));
+  } else {
+    if (isWordPressSite(repoRoot)) {
+      notes.push("This site has no wp-content/plugins folder; it may set its own content folder in wp-config.php. Scanned the whole folder except wp-admin and wp-includes.");
+    }
+    ({ results: phpFiles, truncated } = findFilesRecursive(repoRoot, isPhp, { maxFiles: 5000, maxDepth: 10 }));
+    phpFiles = phpFiles.filter((p) => !/^wp-(admin|includes)(\/|\\)/.test(path.relative(repoRoot, p)));
+  }
 
   const plugins = [];
 
@@ -125,15 +177,18 @@ function main() {
     plugins.push({
       pluginFile: path.relative(repoRoot, phpPath),
       ...header,
+      ...(mustUse.has(phpPath) ? { mustUse: true } : {}),
     });
   }
 
   const report = {
     tool: { name: "detect_plugins", version: "0.1.0" },
     repoRoot,
+    scope,
     truncated,
     count: plugins.length,
     plugins,
+    notes,
   };
 
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
