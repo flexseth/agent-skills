@@ -262,6 +262,10 @@ function askActiveTheme(repoRoot, themesDir, isStudioSite) {
   if (!existsFile(path.join(repoRoot, "wp-includes", "version.php"))) {
     return unknown("the WordPress core files are not in this folder, so WP-CLI was not run");
   }
+  // Without --url, WP-CLI answers for the network's main site, and each site can have its own theme.
+  if (isMultisite(repoRoot)) {
+    return unknown("this is a multisite network, where each site can have its own theme, so WP-CLI was not run. Ask which site the work is for");
+  }
 
   const command = isStudioSite ? "studio wp" : "wp";
   const args = ["option", "get", "stylesheet", "--skip-plugins", "--skip-themes"];
@@ -292,12 +296,22 @@ function isCoreDevCheckout(dir) {
   );
 }
 
-// True when wp-config.php moves the content folder. WordPress also reads a wp-config.php one level up.
-function setsCustomContentDir(repoRoot) {
+// The wp-config.php WordPress reads. WordPress also reads one a level up.
+function findWpConfig(repoRoot) {
   const parent = path.dirname(repoRoot);
-  let config = path.join(repoRoot, "wp-config.php");
-  if (!existsFile(config) && !existsFile(path.join(parent, "wp-settings.php"))) config = path.join(parent, "wp-config.php");
+  const config = path.join(repoRoot, "wp-config.php");
+  if (!existsFile(config) && !existsFile(path.join(parent, "wp-settings.php"))) return path.join(parent, "wp-config.php");
+  return config;
+}
 
+// True when wp-config.php turns on multisite.
+function isMultisite(repoRoot) {
+  return /^[ \t]*define\(\s*['"]MULTISITE['"]\s*,\s*(?:true|1)\s*\)/im.test(readFileSafe(findWpConfig(repoRoot)) ?? "");
+}
+
+// True when wp-config.php moves the content folder.
+function setsCustomContentDir(repoRoot) {
+  const config = findWpConfig(repoRoot);
   const value = (readFileSafe(config) ?? "").match(/^[ \t]*define\(\s*['"]WP_CONTENT_DIR['"]\s*,(.*)$/m)?.[1];
   if (value === undefined) return false;
   const isDefault = /^\s*(?:ABSPATH|__DIR__|dirname\(\s*__FILE__\s*\))\s*\.\s*['"]\/?wp-content\/?['"]\s*\)/.test(value);
