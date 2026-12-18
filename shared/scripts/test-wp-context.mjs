@@ -106,6 +106,8 @@ test("finding 8: save --context puts the waypoint on that context, not the curre
   const saved = run(box, "save", "--context=" + a, "--note=done in A");
   assert.equal(saved.status, 0, saved.stderr);
   assert.equal(saved.json.waypoint.context, a);
+  assert.equal(saved.json.context.id, a);
+  assert.equal(saved.json.current.id, b);
   const listed = run(box, "list").json;
   assert.equal(listed.current, b);
   assert.equal(listed.contexts.find((c) => c.id === a).waypoints, 1);

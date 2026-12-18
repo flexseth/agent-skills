@@ -460,7 +460,8 @@ function save(file, options, client) {
   context.lastUsedAt = stamp;
   record(state, "save", context.id, client);
   writeState(file, state);
-  return { current: describe(state, context, client), waypoint, notes: [] };
+  const current = state.contexts.find((c) => c.id === state.current);
+  return { context: describe(state, context, client), current: current ? describe(state, current, client) : null, waypoint, notes: [] };
 }
 
 function clear(file, options, client) {
