@@ -51,10 +51,10 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
    - Otherwise, if `project.primary` is `unknown`, or the root doesn't suit the requested work, say so. For the saved site, go to step 3 and offer the list. If not, ask for a different path and wait.
    - If the user chose this root in step 1 or 3, save it: `node scripts/wp_context.mjs set --path=<path> --site=<name> --environment=<environment> --inferred-from=<flag|prompt-user>`. Use `flag` when the request named the site or path, and `prompt-user` when the user answered your question. Do not save a root that came from step 2.
      - Take the name and environment from the matching `sites` entry. For a path not listed there, use the folder name and the first environment that fits: `wp-env` if the folder has a `.wp-env.json`, the environment of the listed site that contains the folder, or `web-root`.
-     - After saving, tell the user: "To change sites later, use `/wp-context site=<name>`."
+     - After saving, tell the user: "To change sites later, use `/wp-context site=<name>`." In Codex, write `$wp-context site=<name>` in that sentence instead.
    - If there is a task, continue with the matching domain skill and pass it the same `--root=<path>`. This triage result still counts there, so don't run it again.
 
-Welcome, when no sites were found:
+Welcome, when no sites were found. In Codex, write `$wp-context` wherever it says `/wp-context`:
 
 > Welcome to WordPress Agent Skills! These skills need a WordPress site to work on, and I couldn't find one on this computer.
 >
