@@ -17,7 +17,7 @@ node shared/scripts/skillpack-build.mjs --clean
 node shared/scripts/skillpack-install.mjs --dest="/full/path/to/your site" --targets=claude
 ```
 
-Keep the quotes, because some paths contain spaces, such as `Local Sites`. Change `claude` to match your tool: `codex` (OpenAI Codex), `vscode` (VS Code / GitHub Copilot) or `cursor`. Then start your assistant in the site's folder and ask for what you want to build.
+Keep the quotes, because some paths contain spaces, such as `Local Sites`. Change `claude` to match your tool: `codex` (OpenAI Codex), `vscode` (VS Code / GitHub Copilot) or `cursor`. Then start your assistant in the site's folder and ask for what you want to build. In Codex, you can also run a skill by typing `$` and its name, such as `$wp-context`.
 
 **Or try them in Claude Code without installing.** From your site's folder, run:
 
@@ -236,6 +236,7 @@ This command validates skill metadata and the project-triage report. It does not
 - [Authoring Guide](docs/authoring-guide.md) - How to create and improve skills
 - [Principles](docs/principles.md) - Design philosophy
 - [Packaging](docs/packaging.md) - Build and distribution
+- [Testing in Codex](docs/testing-in-codex.md) - Run the skills in Codex by hand
 - [Compatibility Policy](docs/compatibility-policy.md) - Version targeting
 
 ## License
