@@ -12,8 +12,8 @@ This repo is built for **AI-assisted authoring** with **deterministic guardrails
 
 ## Workflow: draft → harden → ship
 
-1. **Route first**
-   - Start from `skills/wordpress-router/SKILL.md` to classify the repo and pick the domain.
+1. **Find where the work goes**
+   - Domain skills inspect the project themselves, in step 0 of their Procedure, and hand off to `wp-context` when no WordPress project is found. Start from `skills/wordpress-router/SKILL.md` only for vague or cross-cutting requests.
 2. **Collect inputs**
    - What repo type(s) does triage detect?
    - What WP/PHP/Node versions are targeted (if known)?
@@ -29,6 +29,19 @@ This repo is built for **AI-assisted authoring** with **deterministic guardrails
    - Run `node shared/scripts/validate-skills.mjs` for skill metadata and triage-report checks.
    - Run the relevant scenarios manually and report the results in the pull request. This repository does not yet include an automated eval runner.
    - Optionally validate frontmatter using `skills-ref validate` (see `docs/upstream-sync.md` for CI guidance).
+
+## Scripts and paths
+
+- Write paths in `SKILL.md` relative to the skill's own folder: `scripts/x.mjs`, `references/y.md`. Skills are installed in different places, so never write `skills/<name>/...`.
+- To use another skill's script, write `../<other-skill>/scripts/x.mjs`. `skillpack-install.mjs --skills=...` installs the skills a chosen skill refers to.
+- Every script that inspects a project takes `--root=<path>` and defaults to the current folder. A missing folder is an error; never fall back to the current folder silently.
+- Use Node's built-in modules only, and print a JSON report on stdout.
+- `validate-skills.mjs` rejects paths that only work from this repo's root, and references to files that don't exist.
+
+## Files outside `skills/`
+
+- `AGENTS.md` at the repo root, loaded by `CLAUDE.md`, is for agents started in a downloaded copy of this repo. It tells them this is a skills library, not a WordPress project.
+- `wp-context` is the only skill that keeps state: the chosen site, in `~/.wp-agent-skills/context.json` (or the file named by `WP_CONTEXT_FILE`). It is per user because it has to outlast the folder the agent started in. Don't add other state without a similar reason.
 
 ## Scaffolding a new skill
 
