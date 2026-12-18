@@ -6,7 +6,8 @@ import path from "node:path";
 import process from "node:process";
 
 const TOOL_VERSION = "0.2.0";
-const STATE_VERSION = 2;
+// The format of the saved file. Change it only when a released version changes the format.
+const STATE_VERSION = 1;
 const HISTORY_LIMIT = 100;
 const WAYPOINTS_PER_CONTEXT = 10;
 const RECENT_LIMIT = 4;
@@ -221,7 +222,8 @@ function readState(file) {
     throw new Error(file + " does not hold a JSON object.");
   }
   if (state.version !== STATE_VERSION) {
-    throw new Error(file + " has version " + JSON.stringify(state.version) + "; this script supports version " + STATE_VERSION + ".");
+    const found = state.version === undefined ? "has no version" : "has version " + JSON.stringify(state.version);
+    throw new Error(file + " " + found + "; this script reads only version " + STATE_VERSION + ".");
   }
   return cleanState(state);
 }
