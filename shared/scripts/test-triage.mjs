@@ -1,5 +1,6 @@
 // Tests for skills/wp-project-triage/scripts/detect_wp_project.mjs on a full site: each theme in
 // wpContent.themes says whether it is a block theme, by the rule of WP_Theme::is_block_theme().
+// Also checks that skills/wp-block-themes/scripts/detect_block_themes.mjs uses the same rule.
 // Each case runs the real script on a fake site in a new temporary folder, from a folder outside the site.
 // Run with: node --test shared/scripts/test-triage.mjs
 import assert from "node:assert/strict";
@@ -13,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.resolve(HERE, "../../skills/wp-project-triage/scripts/detect_wp_project.mjs");
 const SCHEMA = path.resolve(HERE, "../../skills/wp-project-triage/references/triage.schema.json");
+const BLOCK_THEMES_SCRIPT = path.resolve(HERE, "../../skills/wp-block-themes/scripts/detect_block_themes.mjs");
 const temps = [];
 after(() => {
   for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true });
@@ -169,6 +171,21 @@ test("with --root on each theme folder, signals.isBlockTheme and project.primary
     const root = triage(path.join(box.site, "wp-content", "themes", slug));
     assert.equal(root.signals.isBlockTheme, isBlockTheme, `${slug}: signals.isBlockTheme`);
     assert.equal(root.project.primary, isBlockTheme ? "wp-block-theme" : "wp-theme", `${slug}: project.primary`);
+  }
+});
+
+// detect_block_themes.mjs lists only the folders that have a theme.json.
+test("detect_block_themes.mjs marks each theme it lists by the same rule", () => {
+  const result = spawnSync(process.execPath, [BLOCK_THEMES_SCRIPT, "--root=" + box.site], { cwd: box.cwd, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  const listed = JSON.parse(result.stdout).themes;
+  const slugs = listed.map((t) => path.basename(t.themeRoot));
+  for (const slug of ["block-templates", "child-of-block", "classic-json-parts", "classic-json-php-templates"]) {
+    assert.ok(slugs.includes(slug), `${slug} is not listed`);
+  }
+  for (const { themeRoot, isBlockTheme } of listed) {
+    const slug = path.basename(themeRoot);
+    assert.equal(isBlockTheme, themeNamed(slug).isBlockTheme, slug);
   }
 });
 

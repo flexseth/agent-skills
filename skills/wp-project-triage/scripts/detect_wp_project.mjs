@@ -202,6 +202,7 @@ function isReadableFile(p) {
 // does: in the theme's own folder, and when it is not there, in the parent theme folder beside it that the Template
 // header of its style.css names. theme.json, parts/ and other files in templates/ play no part. WordPress looks only
 // one level up, so a theme that names itself, or a loop of Template headers, ends here.
+// The same function is in wp-block-themes/scripts/detect_block_themes.mjs.
 function isBlockThemeFolder(dir) {
   const template = readHeader(path.join(dir, "style.css"), "Template");
   const parent =
