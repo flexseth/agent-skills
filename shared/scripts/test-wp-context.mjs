@@ -454,6 +454,39 @@ test("review 3: a shared worktree stays selectable when its last site is deleted
   assert.equal(shared().selectable, false);
 });
 
+test("review 4: a session that only ran show saves on its own context after another session switches", () => {
+  const box = sandbox();
+  const a = select(box, "alpha");
+  const shown = run(box, "show").json.current;
+  assert.equal(shown.id, a);
+  const b = select(box, "beta");
+  const saved = run(box, "save", "--context=" + shown.id, "--site=" + shown.site, "--site-path=" + shown.sitePath, "--note=done in A");
+  assert.equal(saved.status, 0, saved.stderr);
+  assert.equal(saved.json.waypoint.context, a);
+  assert.equal(saved.json.waypoint.site, "alpha");
+  assert.equal(saved.json.waypoint.sitePath, shown.sitePath);
+  assert.equal(saved.json.context.id, a);
+  assert.equal(saved.json.current.id, b);
+  const listed = run(box, "list").json.contexts;
+  assert.equal(listed.find((c) => c.id === a).waypoints, 1);
+  assert.equal(listed.find((c) => c.id === b).waypoints, 0);
+});
+
+test("review 4: save takes a worktree context's id, site and site path as show reports them", () => {
+  const box = sandbox();
+  const site = makeSite(box, "alpha");
+  const { link } = linkedRepo(box, site, "my-plugin");
+  const set = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--worktree=" + link);
+  assert.equal(set.status, 0, set.stderr);
+  const shown = run(box, "show").json.current;
+  assert.equal(shown.kind, "worktree");
+  const saved = run(box, "save", "--context=" + shown.id, "--site=" + shown.site, "--site-path=" + shown.sitePath, "--note=x");
+  assert.equal(saved.status, 0, saved.stderr);
+  assert.equal(saved.json.waypoint.context, shown.id);
+  assert.equal(saved.json.waypoint.site, shown.site);
+  assert.equal(saved.json.waypoint.sitePath, shown.sitePath);
+});
+
 // goal reads its JSON on stdin.
 function runWithInput(box, input, ...args) {
   const result = spawnSync(process.execPath, [SCRIPT, ...args], { env: box.env, encoding: "utf8", cwd: box.home, input });

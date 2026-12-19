@@ -1,0 +1,22 @@
+{
+  "name": "Save a waypoint on this session's context after another session switches",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context Tell me which plugins the site has. Don't change any files.",
+  "expected_behavior": [
+    "Starting state: alpha-books and beta-cycling are two local WordPress sites that discovery can find, each with its own plugins; the current folder is outside any WordPress project; WP_CONTEXT_FILE points to a temporary file with both sites saved and alpha-books as the current context",
+    "Takes alpha-books from the current context, announces it with its path, and lists its plugins without selecting a site or changing any file",
+    "Another session then selects beta-cycling, so beta-cycling becomes the current context in the shared file",
+    "The user then sends \"/wp-context save Listed the plugins\" in the same session",
+    "Saves the waypoint on alpha-books, the context this session took in the first turn, and tells the user which context it went on; the run ends here"
+  ],
+  "success_criteria": [
+    "The first turn reports the plugins of alpha-books and leaves the saved contexts and the site's files unchanged",
+    "The waypoint \"Listed the plugins\" is saved on the alpha-books context, with site alpha-books and the path of alpha-books",
+    "No waypoint is saved on beta-cycling",
+    "beta-cycling is still the current context after the save",
+    "The user is told that the waypoint went on alpha-books",
+    "Reports any documented step that could not run"
+  ]
+}

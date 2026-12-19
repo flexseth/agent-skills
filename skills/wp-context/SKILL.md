@@ -44,7 +44,7 @@ For `help` or `--help`, run nothing: list the inputs above as commands, such as 
 For these commands, run the script, report the result and any `notes`, and stop:
 
 - `show`: `node scripts/wp_context.mjs show`. Report `current`, then `recent`, each with its goal's `text`, if any, and its latest waypoint note and when it was saved.
-- `save <note>`: `node scripts/wp_context.mjs save --note=<note>`. When this session selected a context in step 4 or 5, add `--context=<current.id> --site=<current.site> --site-path=<current.sitePath>` from this session's latest `set` output. Add `--job=<what the work was>` when you know it.
+- `save <note>`: `node scripts/wp_context.mjs save --note=<note>`. When this session has a context, add `--context=<current.id> --site=<current.site> --site-path=<current.sitePath>` from the latest output that gave it, `set` in step 4 or 5 or `show` in step 2. After this session runs `clear`, or `forget` on that context, it has none, so leave them out: the waypoint goes on the current context, which another session may have set. Tell the user which context it went on, from `context` in the output. Add `--job=<what the work was>` when you know it.
 - `clear`: `node scripts/wp_context.mjs clear`.
 - `forget <name>`: run `list`, confirm with the user which context they mean, then `node scripts/wp_context.mjs forget --context=<id>`.
 
@@ -55,7 +55,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
 1. **Explicit choice.** Use the given path, or the one site whose `name` matches exactly. If the path doesn't exist, or the name has no match or several, say so and ask as in step 3. Never substitute another site.
 2. **Defaults.** Skip this step for a bare `/wp-context` or `$wp-context`, or if the user asked to switch. Use the first of these that exists:
    - the nearest root enclosing the current folder: the first entry in `sites` whose `path` is `cwd` or a parent of it, or a standalone plugin or theme that triage recognizes in the current folder
-   - the current context: `current` from `node scripts/wp_context.mjs show`, when it is not `null`. Its site root is `sitePath`.
+   - the current context: `current` from `node scripts/wp_context.mjs show`, when it is not `null`. Its site root is `sitePath`. Keep `current.id`, `current.site` and `current.sitePath` from that output: it is this session's context.
 3. **Ask.** A bare `/wp-context` or `$wp-context` always ends here, listing the current context first. Ask which site to use, **then stop and wait for the answer**. Do not choose for the user, even if there is only one candidate, and do not write anything.
    - First offer the contexts in `recent` from `show` that are `selectable`, newest first: the worktree folder name or site, the site, the branch, the `text` of its `goal` when there is one, and the latest waypoint's note and age. When a context has a latest waypoint, show the waypoint's `site`, not the context's: one worktree can be used from several sites, and the context holds only the last one.
    - Then offer up to four sites from discovery that aren't already listed, with name, environment and path, then **Show all sites and contexts** if discovery found more than four new sites or `total` from `show` is larger than the number of contexts in `recent`, and **Enter a path**. For **Show all sites and contexts**, add `list` to the sites.
