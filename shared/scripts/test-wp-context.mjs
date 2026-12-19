@@ -847,6 +847,20 @@ test("launch folder: save reads it from the tool's process, not the folder save 
   }
 });
 
+test("launch folder: a codex process's folder isn't read, so --launch-dir gives it", () => {
+  // The fake codex is the test's own process, whose folder could be read.
+  const box = fakePs(sandbox(), 'echo "1 codex"');
+  const launch = path.join(box.home, "launch");
+  fs.mkdirSync(launch);
+  const shown = run(box, "show");
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.equal(shown.json.client.name, "codex");
+  assert.equal(shown.json.launchDir, null);
+  const given = run(box, "show", "--launch-dir=" + launch);
+  assert.equal(given.json.launchDir, launch);
+  assert.ok(!given.json.notes.some((note) => note.startsWith("--launch-dir")), given.json.notes.join("\n"));
+});
+
 test("launch folder: --launch-dir is kept when no process is found or its folder can't be read", () => {
   const box = fakePs(sandbox(), NO_PROCESS);
   const id = select(box, "alpha");

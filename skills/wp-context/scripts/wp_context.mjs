@@ -86,7 +86,8 @@ const HELP = [
   "  --session=<id>         the session id, when it isn't in the environment.",
   "  --client=<name>        the tool running the script, " + CLIENTS.join(" or ") + ", when no such process is found",
   "                         above the script, as on Windows.",
-  "  --launch-dir=<folder>  the folder the session started in, when it can't be read from that process.",
+  "  --launch-dir=<folder>  the folder the session started in, when it can't be read from a claude process",
+  "                         above the script. A codex process's folder isn't read.",
   "                         save keeps it with the waypoint, so the resume command starts there.",
   "These commands report launchDir in their output: the folder the session started in, or null when it isn't known.",
   "",
@@ -200,10 +201,13 @@ function processFolder(pid) {
   return folder && path.isAbsolute(folder) && existsDir(folder) ? folder : null;
 }
 
-// The folder the session started in: read from the tool's process, or else taken from --launch-dir.
+// The folder the session started in: read from a claude process, or else taken from --launch-dir.
+// Only Claude Code's process has been seen to keep the folder it was started in. The Codex processes
+// seen on a Mac don't: the one the VS Code extension runs is in /, and an app-server daemon is in the
+// folder it was first started from, whichever session it serves.
 // The folder read from the process wins, so a --launch-dir it overrides is named in a note.
 function findLaunchDir(found, option, notes) {
-  const detected = found ? processFolder(found.pid) : null;
+  const detected = found && found.name === "claude-code" ? processFolder(found.pid) : null;
   const resolved = option === undefined ? null : path.resolve(expandHome(option));
   const given = resolved && (realOrNull(resolved) || resolved);
   if (detected && given && given !== detected) {
