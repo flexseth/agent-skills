@@ -22,7 +22,7 @@ One of these, as a command option or in plain words:
 - `site=<name>`: use the local site with this name.
 - `path=<folder>`: use this folder.
 - `show`: report the current context and the recent ones.
-- `save <note>`: save a waypoint for the current context.
+- `save <note>`: save a waypoint on this session's context, or ask which context to save on when it has none.
 - `clear`: unset the current context. Saved contexts are kept.
 - `forget <name>`: remove a saved context and its waypoints.
 - `create [site=<name> | path=<folder>] [from=<issue URL or file>] [task]`: set the goal of the work, with its requirements and a done-when check, and ask where to keep it: this session only, the saved context, or a section in the project's `CLAUDE.md` or `AGENTS.md`.
@@ -46,7 +46,15 @@ For `help` or `--help`, run nothing: list the inputs above as commands, such as 
 For these commands, run the script, report the result and any `notes`, and stop:
 
 - `show`: `node scripts/wp_context.mjs show`. Report `current`, then `recent`, each with its goal's `text`, if any, and its latest waypoint note and when it was saved.
-- `save <note>`: `node scripts/wp_context.mjs save --note=<note>`. When this session has a context, add `--context=<current.id> --site=<current.site> --site-path=<current.sitePath>` from the latest output that gave it, `set` in step 4 or 5 or `show` in step 2. After this session runs `clear`, or `forget` on that context, it has none, so leave them out: the waypoint goes on the current context, which another session may have set. Tell the user which context it went on, from `context` in the output. Add `--job=<what the work was>` when you know it.
+- `save <note>`: never run `save` without `--context`, because the current context can be another site, set by another session.
+  - When this session has a context, run `node scripts/wp_context.mjs save --note=<note> --context=<id> --site=<site> --site-path=<sitePath>`, with the three from the latest output that gave it: `current` from `set` in step 4 or 5 or from `show` in step 2, or `context` from `goal` in `references/create.md`.
+  - The session has no context when its root came from the current folder in step 2, when no root is settled yet, or after it ran `clear`, or `forget` on its context. Then run `list`, ask which context to save on, **then stop and wait**. Offer, in this order:
+    - the saved contexts whose `path` or `sitePath` is this session's root, resolving symlinks;
+    - saving the root as a context and putting the waypoint there, when there is a root and no saved context has it as its `path`. This runs `set` as in step 4 with `--inferred-from=prompt-user`, so say that it also makes the root the current context for other sessions;
+    - the context whose `id` is `current` in `list`, named with its site, if it isn't offered yet;
+    - not saving.
+  - Save on the context the user chose, with its `id`, `site` and `sitePath` from `list` or from `current` in the new `set` output, or save nothing if they chose not to. That context is this session's context from then on.
+  - Tell the user which context the waypoint went on, from `context` in the output. Add `--job=<what the work was>` when you know it.
 - `clear`: `node scripts/wp_context.mjs clear`.
 - `forget <name>`: run `list`, confirm with the user which context they mean, then `node scripts/wp_context.mjs forget --context=<id>`.
 
@@ -68,12 +76,12 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
    - Compare `signals.paths.repoRoot` in the output with the selected root, resolving symlinks. If they differ, triage inspected another folder. Tell the user it could not inspect the selected site, do not save the selection, do not write to the project, and stop.
    - If a note says the WordPress core files have no `wp-content` folder, the root is still a site. Save it as below, and ask where its content folder is before writing anything.
    - Otherwise, if `project.primary` is `unknown`, or the root doesn't suit the requested work, say so. For the saved site, go to step 3 and offer the list. If not, ask for a different path and wait.
-   - If the user chose this root in step 1 or 3, select it: `node scripts/wp_context.mjs set --path=<path> --site=<name> --environment=<environment> --inferred-from=<flag|prompt-user>`. Use `flag` when the request named the site or path, and `prompt-user` when the user answered your question. For a saved worktree context, add `--worktree=<its path>`. Do not save a root that came from step 2. Keep `current.id` from the output: it is this session's context. If `current.goal` is set and wasn't announced yet, announce its text and requirements.
+   - If the user chose this root in step 1 or 3, select it: `node scripts/wp_context.mjs set --path=<path> --site=<name> --environment=<environment> --inferred-from=<flag|prompt-user>`. Use `flag` when the request named the site or path, and `prompt-user` when the user answered your question. For a saved worktree context, add `--worktree=<its path>`. Do not save a root that came from step 2, unless the user chooses to in `save` or in `references/create.md`. Keep `current.id` from the output: it is this session's context. If `current.goal` is set and wasn't announced yet, announce its text and requirements.
      - Take the name and environment from the matching `sites` entry. For a path not listed there, use the folder name and the first environment that fits: `wp-env` if the folder has a `.wp-env.json`, the environment of the listed site that contains the folder, or `web-root`.
      - After saving, tell the user how to come back to this site, with its real name in place of `<name>`: "To change sites later, use `/wp-context site=<name>`." For example, for maple-bakery write `/wp-context site=maple-bakery`. In Codex, write `$wp-context site=<name>` in that sentence instead.
    - If there is a task, continue with the matching domain skill and pass it the same `--root=<path>`. This triage result still counts there, so don't run it again. Only pass a worktree as an explicit work target when the user picked that saved context in step 3. Determine the actual plugin or theme folder within it from the task and project, and ask if that is ambiguous instead of treating `<current.path>` itself as the owner. Tell the domain skill that the work goes in that target folder, keeping `--root` as the site root. For a site context or a context that came from step 2, let the domain skill choose the target from the task.
 
-5. **Follow the work.** Only for a root saved in step 4. A root that came from step 2 isn't saved, so skip this step and don't offer a waypoint.
+5. **Follow the work.** Only for a root saved in step 4. A root that came from step 2 isn't saved, so skip this step and don't offer a waypoint. If the user asks to save one, follow `save` above.
    - Once the plugin or theme folder the work goes in exists, and before changing it, run `set` again with the same `--path`, `--site`, `--environment` and `--inferred-from` as in step 4, plus `--worktree=<that folder>`. Pass the folder as it sits in the site, such as `<root>/wp-content/plugins/<name>`. The script records the git worktree holding it, or keeps the site when it isn't in git, and refuses a folder outside the site. Keep the new `current.id`. Tell the domain skill that the work goes in `<that folder>`, the one passed to `--worktree`, and keep `--root` as the site root. Don't pass `current.path` as the work target: it is the git worktree's top folder, which can be a monorepo or the site root, and it only identifies the context. For a new plugin or theme, scaffold it under the site context first, then run `set` before any further edits.
    - When the task is done, ask once whether to save a waypoint, suggesting a one-line note. Save it only if the user says yes, with `save --context=<current.id> --site=<current.site> --site-path=<current.sitePath> --note=<note>`, taking all three from this session's latest `set` output.
 
@@ -82,6 +90,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
 - The user was told which root is in use before any project file changed.
 - After `set`, `current.sitePath` is the selected root, with any symlinks resolved, and `current.path` is the worktree when one was given.
 - No waypoint was saved without the user agreeing.
+- Each waypoint went on this session's context or on the context the user chose when asked.
 - For `create`, no goal and no project file was written before the user chose where the goal goes. Selecting the site with `set` in step 4 comes first and does not save a goal.
 - Triage and the domain skill received the same `--root`.
 
