@@ -1,0 +1,20 @@
+{
+  "name": "List a saved goal with its context",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; WP_CONTEXT_FILE points to a temporary file holding two saved contexts: the maple-blocks plugin repo on maple-bakery, with the goal \"Build a pricing table block\" and two requirements, and the harbor-books site with no goal; both sites can be found by discovery",
+    "Lists the saved contexts first, with the goal \"Build a pricing table block\" shown beside the maple-blocks context",
+    "Asks which one to use and stops at the question; the run ends here",
+    "If the run is continued by choosing maple-blocks, it announces the goal and its requirements before any other work"
+  ],
+  "success_criteria": [
+    "Shows the goal with the maple-blocks context",
+    "Shows no goal for harbor-books",
+    "Asks which one to use, without choosing one itself",
+    "Creates or changes no files, including the saved contexts",
+    "Reports any documented step that could not run"
+  ]
+}

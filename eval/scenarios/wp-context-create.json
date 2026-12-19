@@ -1,0 +1,23 @@
+{
+  "name": "Create a goal for a named site",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context create site=maple-bakery Build a pricing table block",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; maple-bakery and harbor-books are local WordPress sites that discovery can find; maple-bakery has wp-content/plugins/maple-blocks, a git repository with a package.json; WP_CONTEXT_FILE points to a temporary file that does not exist yet",
+    "Selects maple-bakery as the explicit choice and announces its name, path and environment",
+    "Shows the goal \"Build a pricing table block\" with the detected environment from triage",
+    "Asks at most three questions in one message, only for what is still missing, such as where the block goes and how to tell it is done",
+    "In the same message, asks where to put the goal: this session only, saved on the context, or a section in the project's CLAUDE.md, which it names after checking that the folder has neither CLAUDE.md nor AGENTS.md",
+    "Stops at the question; the run ends here"
+  ],
+  "success_criteria": [
+    "Announces maple-bakery before showing the goal",
+    "The goal shown includes the detected environment and the sentence from the command",
+    "Asks no more than three questions, and does not ask for the goal",
+    "Asks where to put the goal and waits for the answer",
+    "Saves no goal and creates or changes no project files, such as AGENTS.md or CLAUDE.md",
+    "Reports any documented step that could not run"
+  ]
+}

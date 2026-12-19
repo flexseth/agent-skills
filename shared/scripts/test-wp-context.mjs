@@ -1,4 +1,5 @@
-// Tests for skills/wp-context/scripts/wp_context.mjs, one case per Copilot finding on PR #12.
+// Tests for skills/wp-context/scripts/wp_context.mjs: one case per Copilot finding on PR #12,
+// then the goal command, which stores the goal and requirements of the work on a context.
 // Each case runs the real script with HOME and WP_CONTEXT_FILE in a new temporary folder.
 // Run with: node --test shared/scripts/test-wp-context.mjs
 import assert from "node:assert/strict";
@@ -484,4 +485,201 @@ test("review 4: save takes a worktree context's id, site and site path as show r
   assert.equal(saved.json.waypoint.context, shown.id);
   assert.equal(saved.json.waypoint.site, shown.site);
   assert.equal(saved.json.waypoint.sitePath, shown.sitePath);
+});
+
+// goal reads its JSON on stdin.
+function runWithInput(box, input, ...args) {
+  const result = spawnSync(process.execPath, [SCRIPT, ...args], { env: box.env, encoding: "utf8", cwd: box.home, input });
+  return { status: result.status, stderr: result.stderr, json: result.status === 0 ? JSON.parse(result.stdout) : null };
+}
+
+const GOAL = { text: "Build a pricing table block", requirements: ["Three columns", "A highlighted plan"], doneWhen: "The block renders on the front end", sources: ["user"] };
+
+function saveGoal(box, goal, ...args) {
+  const result = runWithInput(box, JSON.stringify(goal), "goal", ...args);
+  assert.equal(result.status, 0, result.stderr);
+  return result.json;
+}
+
+test("goal: stores the goal, and show returns it", () => {
+  const box = sandbox();
+  const id = select(box, "alpha");
+  const saved = saveGoal(box, GOAL);
+  assert.equal(saved.context.id, id);
+  assert.equal(saved.current.id, id);
+  assert.equal(saved.replaced, null);
+  const shown = run(box, "show").json;
+  const { at, client, ...fields } = shown.current.goal;
+  assert.deepEqual(fields, GOAL);
+  assert.ok(at);
+  // The client depends on the tool running the tests, so only its shape is checked.
+  assert.ok(client && "name" in client && "session" in client);
+  assert.deepEqual(shown.recent[0].goal, shown.current.goal);
+});
+
+test("goal: an 11th requirement or an over-long one is refused, and the file is unchanged", () => {
+  const box = sandbox();
+  select(box, "alpha");
+  saveGoal(box, GOAL);
+  const before = fs.readFileSync(box.file, "utf8");
+  const eleven = Array.from({ length: 11 }, (_, i) => "Requirement " + (i + 1));
+  const cases = [
+    [{ ...GOAL, requirements: eleven }, /requirements has 11 items; the limit is 10/],
+    [{ ...GOAL, requirements: ["x".repeat(201)] }, /requirements item 1 is 201 characters long; the limit is 200/],
+    [{ ...GOAL, text: "x".repeat(301) }, /text is 301 characters long; the limit is 300/],
+    [{ requirements: ["No text"] }, /text must be a string/],
+    [{ goal: "The old key" }, /unknown fields: goal\. .*The goal's sentence goes in text/],
+    [{ ...GOAL, done_when: "misspelled" }, /unknown fields: done_when/],
+  ];
+  for (const [goal, message] of cases) {
+    const result = runWithInput(box, JSON.stringify(goal), "goal");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
+    assert.equal(fs.readFileSync(box.file, "utf8"), before);
+  }
+  const notJson = runWithInput(box, "{text:", "goal");
+  assert.equal(notJson.status, 1);
+  assert.match(notJson.stderr, /not valid JSON/);
+  assert.equal(fs.readFileSync(box.file, "utf8"), before);
+});
+
+test("goal: a second goal replaces the first and adds a history entry", () => {
+  const box = sandbox();
+  select(box, "alpha");
+  saveGoal(box, GOAL);
+  const second = saveGoal(box, { text: "Add a settings page" });
+  assert.equal(second.replaced.text, GOAL.text);
+  assert.equal(second.context.goal.text, "Add a settings page");
+  assert.deepEqual(second.context.goal.requirements, []);
+  assert.equal(second.context.goal.doneWhen, null);
+  const actions = run(box, "history").json.history.map((h) => h.action);
+  assert.deepEqual(actions.slice(0, 2), ["goal", "goal"]);
+});
+
+test("goal: selecting the same site again keeps the goal", () => {
+  const box = sandbox();
+  select(box, "alpha");
+  saveGoal(box, GOAL);
+  select(box, "beta");
+  select(box, "alpha");
+  assert.equal(run(box, "show").json.current.goal.text, GOAL.text);
+});
+
+test("goal: forget removes the goal with its context", () => {
+  const box = sandbox();
+  const id = select(box, "alpha");
+  saveGoal(box, GOAL);
+  const forgotten = run(box, "forget", "--context=" + id);
+  assert.equal(forgotten.status, 0, forgotten.stderr);
+  assert.equal(forgotten.json.forgotten.goal.text, GOAL.text);
+  const saved = JSON.parse(fs.readFileSync(box.file, "utf8"));
+  assert.equal(saved.contexts.length, 0);
+  assert.ok(!fs.readFileSync(box.file, "utf8").includes("pricing table"));
+});
+
+test("goal: a file with no goal still reads, and a broken goal is set aside without losing its context", () => {
+  const box = sandbox();
+  const site = makeSite(box, "alpha");
+  const context = { id: "s-0000000001", kind: "site", path: site, site: "alpha", sitePath: site, environment: "web-root", inferredFrom: "flag", sites: [site], lastUsedAt: "2026-12-01T00:00:00.000Z", uses: 1 };
+  fs.mkdirSync(path.dirname(box.file), { mode: 0o700 });
+  const write = (contexts) => fs.writeFileSync(box.file, JSON.stringify({ version: 1, current: null, contexts, history: [], waypoints: [] }));
+
+  write([context]);
+  const plain = run(box, "show");
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.json.recent.length, 1);
+  assert.equal(plain.json.recent[0].goal, null);
+  assert.deepEqual(plain.json.notes, ["No context is current."]);
+
+  write([{ ...context, goal: { text: "", requirements: "not a list" } }]);
+  const broken = run(box, "show");
+  assert.equal(broken.status, 0, broken.stderr);
+  assert.equal(broken.json.recent.length, 1);
+  assert.equal(broken.json.recent[0].goal, null);
+  assert.match(broken.json.notes.join(" "), /Ignored 1 saved goal/);
+});
+
+test("goal: an unknown --context fails and changes nothing", () => {
+  const box = sandbox();
+  select(box, "alpha");
+  const before = fs.readFileSync(box.file, "utf8");
+  const result = runWithInput(box, JSON.stringify(GOAL), "goal", "--context=s-0000000000");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /No saved context has the id/);
+  assert.equal(fs.readFileSync(box.file, "utf8"), before);
+});
+
+test("goal: --context puts the goal on that context, not the current one", () => {
+  const box = sandbox();
+  const a = select(box, "alpha");
+  const b = select(box, "beta");
+  const saved = saveGoal(box, GOAL, "--context=" + a);
+  assert.equal(saved.context.id, a);
+  assert.equal(saved.current.id, b);
+  const listed = run(box, "list").json;
+  assert.equal(listed.current, b);
+  assert.equal(listed.contexts.find((c) => c.id === a).goal.text, GOAL.text);
+  assert.equal(listed.contexts.find((c) => c.id === b).goal, null);
+});
+
+test("goal: --remove=yes removes the goal and records it", () => {
+  const box = sandbox();
+  const id = select(box, "alpha");
+  saveGoal(box, GOAL);
+  const removed = run(box, "goal", "--remove=yes", "--context=" + id);
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.equal(removed.json.removed.text, GOAL.text);
+  assert.equal(run(box, "show").json.current.goal, null);
+  assert.equal(run(box, "history").json.history[0].action, "goal-remove");
+  const again = run(box, "goal", "--remove=yes");
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.json.notes.join(" "), /has no goal/);
+  const wrong = run(box, "goal", "--remove=no");
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, /--remove=yes/);
+});
+
+test("format: a context field this version doesn't know is kept through a goal and its removal", () => {
+  const box = sandbox();
+  const id = select(box, "alpha");
+  const future = { kept: ["as", "is"], n: 1 };
+  const state = JSON.parse(fs.readFileSync(box.file, "utf8"));
+  state.contexts[0].futureField = future;
+  fs.writeFileSync(box.file, JSON.stringify(state));
+  const saved = () => JSON.parse(fs.readFileSync(box.file, "utf8")).contexts.find((c) => c.id === id);
+  saveGoal(box, GOAL, "--context=" + id);
+  assert.deepEqual(saved().futureField, future);
+  assert.equal(saved().goal.text, GOAL.text);
+  const removed = run(box, "goal", "--remove=yes", "--context=" + id);
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.deepEqual(saved().futureField, future);
+});
+
+test("goal: an empty --context fails instead of using the current context, also with --remove=yes", () => {
+  const box = sandbox();
+  select(box, "alpha");
+  saveGoal(box, GOAL);
+  const before = fs.readFileSync(box.file, "utf8");
+  const empty = runWithInput(box, JSON.stringify({ text: "Another goal" }), "goal", "--context=");
+  assert.equal(empty.status, 1);
+  assert.match(empty.stderr, /--context needs a context id/);
+  const remove = run(box, "goal", "--remove=yes", "--context=");
+  assert.equal(remove.status, 1);
+  assert.match(remove.stderr, /--context needs a context id/);
+  assert.equal(fs.readFileSync(box.file, "utf8"), before);
+  // Without --context, the current context is used, as with save.
+  const plain = saveGoal(box, { text: "Another goal" });
+  assert.equal(plain.context.goal.text, "Another goal");
+});
+
+test("goal: reads stdin from a pipe whose writer is slow", () => {
+  const box = sandbox();
+  const id = select(box, "alpha");
+  // The writer waits a second, so the pipe is still empty when the script starts to read.
+  const command = '{ sleep 1; printf "%s" "$0"; } | "$1" "$2" goal';
+  const result = spawnSync("sh", ["-c", command, JSON.stringify(GOAL), process.execPath, SCRIPT], { env: box.env, encoding: "utf8", cwd: box.home });
+  assert.equal(result.status, 0, result.stderr);
+  const json = JSON.parse(result.stdout);
+  assert.equal(json.context.id, id);
+  assert.equal(json.context.goal.text, GOAL.text);
 });

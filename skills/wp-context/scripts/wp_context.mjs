@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
+import tty from "node:tty";
 
 const TOOL_VERSION = "0.2.0";
 // The format of the saved file. Change it only when a released version changes the format.
@@ -11,6 +12,12 @@ const STATE_VERSION = 1;
 const HISTORY_LIMIT = 100;
 const WAYPOINTS_PER_CONTEXT = 10;
 const RECENT_LIMIT = 4;
+// A goal holds what can't be detected again: what the work is for and what it needs. Kept short so it
+// reads at a glance in a list of contexts.
+const GOAL_TEXT_LIMIT = 300;
+const GOAL_ITEM_LIMIT = 200;
+const GOAL_ITEMS = 10;
+const GOAL_KEYS = ["text", "requirements", "doneWhen", "sources"];
 
 // "web-root" is a plain web root, or a site whose folder matches no known provider.
 const ENVIRONMENTS = [
@@ -37,6 +44,7 @@ const COMMANDS = {
   save: ["note", "job", "context", "site", "site-path", "session"],
   clear: ["session"],
   forget: ["context", "session"],
+  goal: ["context", "remove", "session"],
 };
 
 const HELP = [
@@ -46,7 +54,7 @@ const HELP = [
   "or the site root when the work isn't in git, plus a history and saved waypoints.",
   "",
   "Commands:",
-  "  show      The current context and the " + RECENT_LIMIT + " most recent ones, each with its latest waypoint,",
+  "  show      The current context and the " + RECENT_LIMIT + " most recent ones, each with its goal and latest waypoint,",
   "            and the total number of saved contexts.",
   "  list      Every saved context, most recent first.",
   "  history   Recent selections, switches and saves. --limit=<n> (default 20).",
@@ -61,6 +69,11 @@ const HELP = [
   "            the work was done on; without them, the waypoint gets its context's site.",
   "  clear     Unset the current context. Saved contexts are kept.",
   "  forget    Remove a saved context and its waypoints: --context=<id, path or name>.",
+  "  goal      Save the goal of the work on a context, read as JSON on stdin:",
+  "              {\"text\": <text>, \"requirements\": [<text>], \"doneWhen\": <text>, \"sources\": [<text>]}",
+  "            Only text is required. Up to " + GOAL_ITEMS + " requirements and " + GOAL_ITEMS + " sources. A new goal replaces the old one.",
+  "            [--context=<id>]: without it, the goal goes on the current context.",
+  "            --remove=yes removes the goal instead.",
   "",
   "Every command but history takes --session=<id> when the session id isn't in the environment.",
   "",
@@ -179,15 +192,59 @@ const isText = (value) => typeof value === "string" && value !== "";
 
 // The fields of a context this version knows. Others, such as ones a newer version adds, are kept
 // as they are, so this copy of the script doesn't drop them from the shared file.
-const CONTEXT_KEYS = ["id", "kind", "path", "repo", "site", "sitePath", "environment", "inferredFrom", "sites", "firstUsedAt", "lastUsedAt", "uses"];
+const CONTEXT_KEYS = ["id", "kind", "path", "repo", "site", "sitePath", "environment", "inferredFrom", "sites", "firstUsedAt", "lastUsedAt", "uses", "goal"];
 
 function unknownFields(context) {
   return Object.fromEntries(Object.entries(context).filter(([key]) => !CONTEXT_KEYS.includes(key)));
 }
 
+// Says what is wrong with a goal, or returns null. Input and the saved file share these limits,
+// so a goal that was accepted always reads back.
+function goalProblem(goal) {
+  if (!goal || typeof goal !== "object" || Array.isArray(goal)) return "The goal must be a JSON object.";
+  const textProblem = (name, value, limit) => {
+    if (typeof value !== "string") return name + " must be a string.";
+    if (value.trim() === "") return name + " is empty.";
+    if (value.length > limit) return name + " is " + value.length + " characters long; the limit is " + limit + ".";
+    return null;
+  };
+  const listProblem = (name, value) => {
+    if (!Array.isArray(value)) return name + " must be a list of strings.";
+    if (value.length > GOAL_ITEMS) return name + " has " + value.length + " items; the limit is " + GOAL_ITEMS + ".";
+    for (const [index, item] of value.entries()) {
+      const problem = textProblem(name + " item " + (index + 1), item, GOAL_ITEM_LIMIT);
+      if (problem) return problem;
+    }
+    return null;
+  };
+  return textProblem("text", goal.text, GOAL_TEXT_LIMIT)
+    || (goal.requirements === undefined ? null : listProblem("requirements", goal.requirements))
+    || (goal.doneWhen === undefined || goal.doneWhen === null ? null : textProblem("doneWhen", goal.doneWhen, GOAL_TEXT_LIMIT))
+    || (goal.sources === undefined ? null : listProblem("sources", goal.sources));
+}
+
+// Only the fields a goal has, in a stable order. at and client are added when it is saved.
+function goalFields(goal) {
+  return {
+    text: goal.text.trim(),
+    requirements: (goal.requirements || []).map((item) => item.trim()),
+    doneWhen: isText(goal.doneWhen) ? goal.doneWhen.trim() : null,
+    sources: (goal.sources || []).map((item) => item.trim()),
+  };
+}
+
+// A saved goal is kept only when it is whole; a broken one is set aside without losing its context.
+function cleanGoal(goal) {
+  if (goal === undefined || goal === null) return { goal: null, broken: false };
+  if (goalProblem(goal) || !isText(goal.at)) return { goal: null, broken: true };
+  const client = goal.client && typeof goal.client === "object" && !Array.isArray(goal.client) ? goal.client : null;
+  return { goal: { ...goalFields(goal), at: goal.at, client }, broken: false };
+}
+
 // Drops entries that miss a required field, so a hand-edited or partly written file can still be read.
 function cleanState(state) {
   let dropped = 0;
+  let brokenGoals = 0;
   const keep = (items, isValid) => {
     const list = Array.isArray(items) ? items : [];
     const valid = list.filter((item) => item && typeof item === "object" && isValid(item));
@@ -205,8 +262,12 @@ function cleanState(state) {
         firstUsedAt: isText(c.firstUsedAt) ? c.firstUsedAt : null,
         lastUsedAt: isText(c.lastUsedAt) ? c.lastUsedAt : null,
         uses: Number.isInteger(c.uses) && c.uses > 0 ? c.uses : 0,
+        goal: null,
         ...unknownFields(c),
       };
+      const cleaned = cleanGoal(c.goal);
+      context.goal = cleaned.goal;
+      if (cleaned.broken) brokenGoals += 1;
       if (!context.sites.includes(context.sitePath)) context.sites.push(context.sitePath);
       return context;
     });
@@ -215,6 +276,9 @@ function cleanState(state) {
   next.waypoints = keep(state.waypoints, (w) => isText(w.id) && isText(w.context) && isText(w.at) && isText(w.note) && ids.has(w.context));
   next.history = keep(state.history, (h) => isText(h.at) && isText(h.action)).map((h) => ({ ...h, context: isText(h.context) ? h.context : null }));
   next.current = isText(state.current) ? state.current : null;
+  if (brokenGoals > 0) {
+    readNotes.push("Ignored " + brokenGoals + " saved " + (brokenGoals === 1 ? "goal" : "goals") + " with missing or invalid fields. Their contexts are kept, and the goal is removed at the next change.");
+  }
   if (dropped > 0) readNotes.push("Skipped " + dropped + " saved " + (dropped === 1 ? "entry" : "entries") + " with missing or invalid fields. They are removed at the next change.");
   return next;
 }
@@ -458,6 +522,8 @@ function set(file, options, client) {
     id: context.id, kind: context.kind, path: context.path, repo: context.repo,
     site: context.site, sitePath: context.sitePath, environment: context.environment, inferredFrom: context.inferredFrom,
     sites: context.sites, firstUsedAt: context.firstUsedAt, lastUsedAt: context.lastUsedAt, uses: context.uses,
+    // Selecting a context again must not lose its goal.
+    goal: context.goal || null,
     ...unknownFields(context),
   };
   state.contexts[state.contexts.indexOf(context)] = ordered;
@@ -467,17 +533,35 @@ function set(file, options, client) {
   return { current: describe(state, ordered, client), notes };
 }
 
-function save(file, options, client) {
-  if (!options.note || !options.note.trim()) throw new Error("save needs --note=<text>.");
+// An empty --context, such as from a failed substitution, is refused rather than taken as missing,
+// because the current context may belong to another session.
+function assertContextOption(options) {
   if (options.context === "") throw new Error("--context needs a context id.");
-  if ((options.site === undefined) !== (options["site-path"] === undefined)) throw new Error("Pass --site and --site-path together, or neither.");
-  if (options.site === "" || options["site-path"] === "") throw new Error("Missing a value for --site or --site-path.");
-  const state = readForWrite(file);
-  // A session passes the context it selected, because another session may have changed the current one since.
+}
+
+// A session passes the context it selected, because another session may have changed the current one since.
+// Without --context, the current context is used.
+function targetContext(state, options) {
   const id = options.context ?? state.current;
   const context = state.contexts.find((c) => c.id === id);
   if (!context && options.context) throw new Error("No saved context has the id \"" + options.context + "\". Run list to see them.");
   if (!context) throw new Error("No context is current. Select one with set first.");
+  return context;
+}
+
+// The context a command wrote to, and the current one, which can differ when --context names another.
+function contextAndCurrent(state, context, client) {
+  const current = state.contexts.find((c) => c.id === state.current);
+  return { context: describe(state, context, client), current: current ? describe(state, current, client) : null };
+}
+
+function save(file, options, client) {
+  if (!options.note || !options.note.trim()) throw new Error("save needs --note=<text>.");
+  assertContextOption(options);
+  if ((options.site === undefined) !== (options["site-path"] === undefined)) throw new Error("Pass --site and --site-path together, or neither.");
+  if (options.site === "" || options["site-path"] === "") throw new Error("Missing a value for --site or --site-path.");
+  const state = readForWrite(file);
+  const context = targetContext(state, options);
   const stamp = now();
   const branch = existsDir(context.path) ? branchOf(context.path) : null;
   // One worktree can be used from several sites, and the context holds only the latest, so the waypoint records its own.
@@ -498,8 +582,7 @@ function save(file, options, client) {
   context.lastUsedAt = stamp;
   record(state, "save", context.id, client, site.site);
   writeState(file, state);
-  const current = state.contexts.find((c) => c.id === state.current);
-  return { context: describe(state, context, client), current: current ? describe(state, current, client) : null, waypoint, notes: [] };
+  return { ...contextAndCurrent(state, context, client), waypoint, notes: [] };
 }
 
 function clear(file, options, client) {
@@ -530,6 +613,81 @@ function forget(file, options, client) {
   return { forgotten: context, waypointsRemoved: removed, current: state.current, notes: [] };
 }
 
+// How long to wait for stdin to close. A writer that never closes fails here instead of hanging.
+const STDIN_TIMEOUT_MS = 30000;
+
+// Reads fd 0 to its end. Anything that opens process.stdin, such as importing node:process, which reads
+// every getter, can make a pipe on fd 0 non-blocking. A read then fails with EAGAIN while a slow writer
+// has sent nothing yet, so EAGAIN means "no data yet": wait a little and read again.
+function readStdin() {
+  const deadline = Date.now() + STDIN_TIMEOUT_MS;
+  const chunks = [];
+  const chunk = Buffer.alloc(65536);
+  for (;;) {
+    let bytes;
+    try {
+      bytes = fs.readSync(0, chunk, 0, chunk.length, null);
+    } catch (err) {
+      if (err.code !== "EAGAIN") throw err;
+      if (Date.now() > deadline) {
+        throw new Error("stdin was still open after " + STDIN_TIMEOUT_MS / 1000 + " seconds. Pass the JSON with a heredoc or a pipe that closes.");
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      continue;
+    }
+    if (bytes === 0) break;
+    chunks.push(Buffer.from(chunk.subarray(0, bytes)));
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+// Reads the goal before the lock is taken, so a slow writer on stdin can't hold the lock,
+// and checks it first, so bad input never reaches the saved file.
+function readGoalInput() {
+  // tty.isatty doesn't open process.stdin, so it tells a terminal apart without touching the stream.
+  if (tty.isatty(0)) throw new Error("goal reads the goal as JSON on stdin, and none was given. Pipe it in or use a heredoc.");
+  const text = readStdin();
+  if (text.trim() === "") throw new Error("goal needs the goal as JSON on stdin, and stdin was empty.");
+  let input;
+  try {
+    input = JSON.parse(text);
+  } catch {
+    throw new Error("The goal on stdin is not valid JSON.");
+  }
+  // Refuse unknown keys, so a misspelled field such as done_when isn't lost without a word.
+  // Checked first, so that a goal key, as in the old format, gets a hint instead of "text must be a string".
+  const unknown = input && typeof input === "object" && !Array.isArray(input) ? Object.keys(input).filter((key) => !GOAL_KEYS.includes(key)) : [];
+  if (unknown.length > 0) {
+    const hint = unknown.includes("goal") ? " The goal's sentence goes in text." : "";
+    throw new Error("The goal has unknown fields: " + unknown.join(", ") + ". Use only " + GOAL_KEYS.join(", ") + "." + hint + " Nothing was changed.");
+  }
+  const problem = goalProblem(input);
+  if (problem) throw new Error(problem + " Nothing was changed.");
+  return goalFields(input);
+}
+
+function goal(file, options, client) {
+  if (options.remove !== undefined && options.remove !== "yes") throw new Error("Use --remove=yes to remove the goal.");
+  assertContextOption(options);
+  const state = readForWrite(file);
+  // The same choice of context as save.
+  const context = targetContext(state, options);
+  const previous = context.goal;
+  if (options.remove === "yes") {
+    if (!previous) return { ...contextAndCurrent(state, context, client), removed: null, notes: ["This context has no goal, so nothing was changed."] };
+    context.goal = null;
+    record(state, "goal-remove", context.id, client);
+    writeState(file, state);
+    return { ...contextAndCurrent(state, context, client), removed: previous, notes: [] };
+  }
+  const stamp = now();
+  context.goal = { ...options.goal, at: stamp, client };
+  context.lastUsedAt = stamp;
+  record(state, "goal", context.id, client);
+  writeState(file, state);
+  return { ...contextAndCurrent(state, context, client), replaced: previous, notes: [] };
+}
+
 function parseOptions(command, args) {
   const allowed = COMMANDS[command];
   const options = {};
@@ -550,15 +708,17 @@ function main() {
     process.stdout.write(HELP);
     return;
   }
-  const handlers = { show, list, history, set, save, clear, forget };
+  const handlers = { show, list, history, set, save, clear, forget, goal };
   if (!Object.hasOwn(handlers, command ?? "")) {
     const names = Object.keys(handlers).join(", ");
     throw new Error((command ? "Unknown command \"" + command + "\"" : "Missing a command") + ". Use " + names + ", or --help.");
   }
   const options = parseOptions(command, args);
+  if (command === "goal") assertContextOption(options);
+  if (command === "goal" && options.remove === undefined) options.goal = readGoalInput();
   const file = getStateFile();
   const client = getClient(options.session);
-  const writes = ["set", "save", "clear", "forget"].includes(command);
+  const writes = ["set", "save", "clear", "forget", "goal"].includes(command);
   const result = writes ? withLock(file, () => handlers[command](file, options, client)) : handlers[command](file, options, client);
   const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...result, notes: [...(result.notes || []), ...readNotes] };
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
