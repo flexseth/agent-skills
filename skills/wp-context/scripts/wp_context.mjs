@@ -313,18 +313,21 @@ function describe(state, context, client) {
   const waypointSite = latest && (own ? { site: latest.site, sitePath: latest.sitePath } : { site: context.site, sitePath: context.sitePath });
   const pathAvailable = existsDir(context.path);
   const siteAvailable = existsDir(context.sitePath);
+  const waypointSiteAvailable = Boolean(waypointSite) && existsDir(waypointSite.sitePath);
   // The branch is still reported when only the site is gone.
   const branchNow = pathAvailable && context.kind === "worktree" ? branchOf(context.path) : null;
   return {
     ...context,
     available: pathAvailable && siteAvailable,
+    // A shared worktree can still be picked from the latest waypoint's site when its own last site is gone.
+    selectable: pathAvailable && (siteAvailable || waypointSiteAvailable),
     siteAvailable,
     branchNow,
     waypoints: waypoints.length,
     latestWaypoint: latest && {
       ...latest,
       ...waypointSite,
-      siteAvailable: existsDir(waypointSite.sitePath),
+      siteAvailable: waypointSiteAvailable,
       resume: resumeCommand(latest.client, latest.cwd),
       fromOtherSession: Boolean(latest.client && latest.client.session && latest.client.session !== client.session),
     },

@@ -395,3 +395,33 @@ test("review 3: a save's history entry names the waypoint's site", () => {
   assert.equal(last.action, "save");
   assert.equal(last.name, "my-plugin on alpha");
 });
+
+test("review 3: a shared worktree stays selectable when its last site is deleted", () => {
+  const box = sandbox();
+  const a = makeSite(box, "alpha");
+  const b = makeSite(box, "beta");
+  const { repo, link } = linkedRepo(box, a, "my-plugin");
+  const linkB = path.join(b, "wp-content", "plugins", "my-plugin");
+  fs.symlinkSync(repo, linkB);
+  const setA = run(box, "set", "--path=" + a, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--worktree=" + link);
+  assert.equal(setA.status, 0, setA.stderr);
+  const setB = run(box, "set", "--path=" + b, "--site=beta", "--environment=web-root", "--inferred-from=flag", "--worktree=" + linkB);
+  assert.equal(setB.status, 0, setB.stderr);
+  const id = setA.json.current.id;
+  const onA = run(box, "save", "--context=" + id, "--site=alpha", "--site-path=" + a, "--note=on A");
+  assert.equal(onA.status, 0, onA.stderr);
+  const plainId = select(box, "gamma");
+  fs.rmSync(b, { recursive: true, force: true });
+  const listed = () => run(box, "list").json.contexts;
+  const shared = () => listed().find((c) => c.id === id);
+  assert.equal(shared().site, "beta");
+  assert.equal(shared().available, false);
+  assert.equal(shared().selectable, true);
+  assert.equal(shared().latestWaypoint.siteAvailable, true);
+  const plain = listed().find((c) => c.id === plainId);
+  assert.equal(plain.available, true);
+  assert.equal(plain.selectable, true);
+  fs.rmSync(a, { recursive: true, force: true });
+  assert.equal(shared().latestWaypoint.siteAvailable, false);
+  assert.equal(shared().selectable, false);
+});

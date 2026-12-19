@@ -1,6 +1,6 @@
 # Welcome when no sites are found
 
-Show this text when `find_wp_sites.mjs` finds no sites and none of the contexts from `wp_context.mjs list` is available. In Codex, write `$wp-context` wherever it says `/wp-context`.
+Show this text when `find_wp_sites.mjs` finds no sites and none of the contexts from `wp_context.mjs list` is selectable. In Codex, write `$wp-context` wherever it says `/wp-context`.
 
 > Welcome to WordPress Agent Skills! These skills need a WordPress site to work on, and I couldn't find one on this computer.
 >
