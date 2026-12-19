@@ -86,4 +86,4 @@ EOF
 
 ## Then
 
-If there is a task, continue with the domain skill and the same `--root`, as in step 4.
+Tell the user where the goal went: this session only, the context it was saved on, or the file it was written to, with its path. Ask whether to start the work now, **then stop and wait**. Only on a yes, continue with the domain skill and the same `--root`, as in step 4. If the user already said in this conversation whether to start, such as "start right away" or "don't start on the code yet", follow that and don't ask.
