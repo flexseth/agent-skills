@@ -42,7 +42,7 @@ In the same message, ask any questions from the interview, and ask where to put 
 
 - **This session only.** Nothing is written.
 - **Saved on the context.** A later Claude Code or Codex session sees it in the list of contexts.
-- **A section in the project's `CLAUDE.md` or `AGENTS.md`.** Check which of the two files the folder has, choose the file as in **Write a section in the project** below, then name it and say it may get committed with the project.
+- **A section in the project's `CLAUDE.md` or `AGENTS.md`.** Choose the file as in **Write a section in the project** below, then name it and say it may get committed with the project.
 
 Then **stop and wait for the answer**. Write nothing before the user answers. If the answers change the goal, show the new goal and confirm before writing it.
 
@@ -53,7 +53,7 @@ The `Root`, `Detected`, `Tooling` and `Branch` lines are never stored. Triage de
 Pass the goal as JSON on stdin, with `--context=<id>` for the context of the root in use. Never save a goal on a context for another site.
 
 - When this session selected the root with `set` in step 4 or 5, use the latest `current.id` from that output.
-- When the root came from step 2 and this session did not select it with `set`, use `current.id` from `show` only when its `sitePath` is that root. Otherwise, either run `set` as in step 4 with `--inferred-from=prompt-user` and use the new `current.id`, saying first that saving the goal also saves the site as a context, or take the `id` from `list` of the context whose `sitePath` is that root.
+- When the root came from step 2 and this session did not select it with `set`: if step 2 took the root from the current context, use `current.id` from `show`. If it took the root from the enclosing folder, use `current.id` only when its `path` is that root. Otherwise, either run `set` as in step 4 with `--inferred-from=prompt-user` and use the new `current.id`, saying first that saving the goal also saves the site as a context, or take the `id` from `list` of the context whose `path` is that root.
 
 Quote the heredoc marker, so the shell leaves the text as it is:
 
@@ -70,16 +70,17 @@ EOF
 
 - End each requirement with its source in parentheses, as in the goal shown, such as `(footer-request.md)` or `(user)`. The requirements and sources are stored as separate lists, so this is how a later session tells which requirement came from which document.
 - `text` holds the one sentence from the `Goal:` line, and only `text` is required. The limits are 300 characters for `text` and `doneWhen`, and up to 10 `requirements` and 10 `sources` of 200 characters each. The source at the end of a requirement counts toward its 200 characters. The script refuses a longer goal and changes nothing, so shorten it and run the command again.
-- When the work goes in an existing plugin or theme folder, select it first as in step 5, so the goal goes on the context the work happens in. Use the new `current.id`.
+- When the work goes in an existing plugin or theme folder and this session selected the root with `set`, select the folder first as in step 5, so the goal goes on the context the work happens in. Use the new `current.id`.
 - `node scripts/wp_context.mjs goal --remove=yes --context=<id>` removes a goal.
 
 ## Write a section in the project
 
 - The file is in the worktree the work happens in, or else the site root.
-- In Claude Code, write to `CLAUDE.md`, unless an existing `CLAUDE.md` imports `AGENTS.md` with an `@AGENTS.md` line: then write to `AGENTS.md`. If the folder has an `AGENTS.md` and no `CLAUDE.md`, write to `AGENTS.md`. By default, Claude Code reads `AGENTS.md` only when there is no `CLAUDE.md`, so a new `CLAUDE.md` would hide it.
+- In Claude Code, write to `CLAUDE.md` in that folder, creating it if needed, with two exceptions that send the section to that folder's `AGENTS.md` instead: an existing `CLAUDE.md` there imports it with an `@AGENTS.md` line; or the folder has an `AGENTS.md`, and no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` is in the folder or in any folder above it (the user's own `~/.claude/CLAUDE.md` doesn't count). By default, Claude Code reads `AGENTS.md` only when none of those three files is in the working folder or above it. So when one of them is above the folder, a section in `AGENTS.md` would not be read.
 - In Codex and other tools, write to `AGENTS.md`.
 - The section starts with `<!-- wp-context:start -->` and ends with `<!-- wp-context:end -->`. Between them goes the goal from the `Goal:` line on, as shown. Leave out the detected lines.
-- If the file already has the markers, replace only the text between them. Otherwise add the section at the end of the file, or create the file.
+- If the chosen file already has the markers, replace only the text between them. Otherwise add the section at the end of the file, or create the file.
+- Then look at the other of the two files, `CLAUDE.md` or `AGENTS.md`, in that folder. If it has the markers, replace the text between them with the same text and tell the user, so the two files don't hold different goals.
 - The section holds the text the user saw. If it would differ from the goal as shown, show the section and the file path again and confirm before writing.
 
 ## Then
