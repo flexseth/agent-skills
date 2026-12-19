@@ -551,7 +551,12 @@ function show(file, options, client) {
 }
 
 function list(file, options, client) {
-  const state = readState(file);
+  let state;
+  try {
+    state = readState(file);
+  } catch (err) {
+    return { current: null, contexts: [], notes: [err.message + " It was ignored and left unchanged."] };
+  }
   return { current: state.current, contexts: [...state.contexts].sort(byRecent).map((c) => describe(state, c, client)), notes: [] };
 }
 
