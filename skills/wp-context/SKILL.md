@@ -37,6 +37,8 @@ Any other text is the task to do once a root is selected.
 
 Script paths are relative to this skill's folder, the folder that holds this `SKILL.md`. Keep the user's current folder as the working directory, because discovery starts from it, and call each script by its full path: this skill's folder joined with the relative path. For example, if this file is `<folder>/wp-context/SKILL.md`, the finder is `<folder>/wordpress-router/scripts/find_wp_sites.mjs`. Quote paths and names.
 
+When a `wp_context.mjs` output has `client.name` set to `null`, add `--client=claude-code` or `--client=codex`, for the tool you are, to each later `wp_context.mjs` command, with `--session=<id>` if you know your session id and `--launch-dir=<the folder this session started in>`.
+
 In what you tell the user, write `/wp-context` in Claude Code and `$wp-context` in Codex.
 
 For `help` or `--help`, run nothing: list the inputs above as commands, such as `/wp-context show`, each with what it does, and stop.
