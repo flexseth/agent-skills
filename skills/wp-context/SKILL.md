@@ -45,7 +45,7 @@ For `help` or `--help`, run nothing: list the inputs above as commands, such as 
 
 For these commands, run the script, report the result and any `notes`, and stop:
 
-- `show`: `node scripts/wp_context.mjs show`. Report `current`, then `recent`, each with its goal's `text`, if any, and its latest waypoint note and when it was saved.
+- `show`: `node scripts/wp_context.mjs show`. Report `current`, then `recent`, each with its goal's `text`, if any, and its latest waypoint note and when it was saved. If a latest waypoint has `fromOtherSession` and a `resume` command, show that command to reopen the session where it was saved, and don't run it.
 - `save <note>`: never run `save` without `--context`, because the current context can be another site, set by another session.
   - When this session has a context, run `node scripts/wp_context.mjs save --note=<note> --context=<id> --site=<site> --site-path=<sitePath>`. The session's context is the latest of these, counting only what came after its last `clear`, or `forget` on its context: `current` from `set` in step 4 or 5; `current` from `show` in step 2; `context` from `goal`, with the site and site path that `references/create.md` says to keep; or the context the user chose for an earlier `save` in this session. Never take it from `current` in a `goal` or `save` output: that is the shared current context.
   - When none of these has given the session a context, it has none. That is the case when its root came from the current folder in step 2, when no root is settled yet, or after it ran `clear`, or `forget` on its context, as long as no `set`, `goal` or `save` came after. Then run `list`, ask which context to save on, **then stop and wait**. Offer, in this order:
