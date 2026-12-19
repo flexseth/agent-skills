@@ -41,7 +41,7 @@ Sources: <issue URL, file name, or "user">
 In the same message, ask any questions from the interview, and ask where to put the goal:
 
 - **This session only.** Nothing is written.
-- **Saved on the context.** A later Claude Code or Codex session sees it in the list of contexts.
+- **Saved on the context.** A later Claude Code or Codex session sees it in the list of contexts. Leave this out while the saved file is ignored or refused, as in the failure modes of `SKILL.md`.
 - **A section in the project's `CLAUDE.md` or `AGENTS.md`.** Choose the file as in **Write a section in the project** below, then name it and say it may get committed with the project.
 
 Then **stop and wait for the answer**. Write nothing before the user answers. If the answers change the goal, show the new goal and confirm before writing it.
