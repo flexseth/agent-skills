@@ -6,6 +6,14 @@ compatibility: "Targets WordPress 7.0+ (PHP 7.4.0+). Filesystem-based agent with
 
 # WordPress Block Patterns
 
+## When to use
+
+- Creating or updating block patterns: sections, starter pages, templates, template parts and Query Loop layouts.
+- Reviewing a pattern's registration, block markup, categories, accessibility, or i18n and escaping.
+- Improving a pattern's design quality.
+
+For custom blocks, use `wp-block-development`. For frontend interactivity, use `wp-interactivity-api`.
+
 ## Inputs required
 
 - Repo root and target theme/plugin directory.

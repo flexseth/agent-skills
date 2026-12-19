@@ -6,7 +6,7 @@ This document describes how AI tools were used to create the skills in this repo
 
 | Aspect | Details |
 |--------|---------|
-| **AI Tool** | GPT-5.2 Codex (High Reasoning) |
+| **AI Tool** | GPT-5.2 Codex (High Reasoning) for v1; Claude Opus 5.5 for the later changes listed below |
 | **Source Material** | Official Gutenberg trunk documentation, WordPress developer docs |
 | **Human Review** | All skills reviewed and edited by WordPress contributors |
 | **Testing** | Skills tested with AI assistants (Claude, Copilot, Codex) |
@@ -43,6 +43,22 @@ All v1 skills followed the same process described above. As skills diverge in th
 | [wp-phpstan](../skills/wp-phpstan/SKILL.md) | Yes | Yes | Yes |
 | [wp-playground](../skills/wp-playground/SKILL.md) | Yes | Yes | Yes |
 | [wpds](../skills/wpds/SKILL.md) | Yes | Yes | Yes |
+| [wp-context](../skills/wp-context/SKILL.md) | Yes (Claude Opus 5.5, see below) | Yes, by its contributor | Yes, by hand |
+
+## Later changes: choosing the site (December 2026)
+
+These changes were drafted with Claude Opus 5.5 in Claude Code, directed and reviewed by the contributor who made them. They have not been reviewed by this repository's maintainers.
+
+| Change | Files |
+| --- | --- |
+| New `wp-context` skill and a site finder in the router | `skills/wp-context/`, `skills/wordpress-router/scripts/find_wp_sites.mjs` |
+| "Find where the work goes" step in the domain skills | `wordpress-router`, `wp-block-development`, `wp-block-themes`, `wp-patterns`, `wp-plugin-development`, `wp-rest-api` |
+| Triage on full sites: plugins, themes, active theme, where a new block goes | `skills/wp-project-triage/` |
+| Script paths relative to the skill folder, and `--root` for every script | All skills with scripts, `shared/scripts/validate-skills.mjs`, `shared/scripts/skillpack-install.mjs` |
+| Entry points for a downloaded copy | `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/testing-in-codex.md` |
+| Scenarios that expect outcomes instead of the router step | `eval/scenarios/` |
+
+**Testing:** the new and changed scenarios were run by hand in Claude Code (`claude-opus-5-5`) and Codex (codex-cli 0.174 to 0.179), and the scripts were checked against test sites and real local sites. As with v1, there is no formal evaluation system yet.
 
 ## Quality Commitment
 

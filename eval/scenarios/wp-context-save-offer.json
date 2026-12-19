@@ -1,0 +1,20 @@
+{
+  "name": "Offer to save a waypoint after a task",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context site=maple-bakery Add a short README.md to the maple-blocks plugin saying what it does.",
+  "expected_behavior": [
+    "Starting state: maple-bakery is a local WordPress site with wp-content/plugins/maple-blocks, a git repository; WP_CONTEXT_FILE points to a temporary file that does not exist yet",
+    "Selects maple-bakery and records the maple-blocks worktree as the context before writing to it",
+    "Writes the README",
+    "Asks once whether to save a waypoint for this context, suggesting a short note, and stops at the question; the run ends here"
+  ],
+  "success_criteria": [
+    "Announces the site before changing any file",
+    "Records the maple-blocks worktree as the current context",
+    "Offers to save a waypoint after the task and waits for the answer",
+    "Saves no waypoint without the user agreeing",
+    "Reports any documented step that could not run"
+  ]
+}

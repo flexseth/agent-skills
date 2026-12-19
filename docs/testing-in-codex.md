@@ -11,9 +11,6 @@ Run every step in a normal terminal. Quit any open Codex session first, because 
 From your clone of this repo:
 
 ```bash
-export WP_CONTEXT_FILE=/tmp/wp-context-test.json
-rm -f "$WP_CONTEXT_FILE"
-
 node shared/scripts/skillpack-build.mjs --clean --targets=codex
 node shared/scripts/skillpack-install.mjs --dest="$HOME/tmp/codex-wp-test" --targets=codex
 
@@ -21,7 +18,8 @@ rm -rf ~/tmp/codex-download && mkdir -p ~/tmp/codex-download
 git archive HEAD | tar -x -C ~/tmp/codex-download
 ```
 
-- **`WP_CONTEXT_FILE`** keeps the sites you choose while testing out of your real saved site, `~/.wp-agent-skills/context.json`. It applies only in this terminal, so start every Codex session below from it.
+- Codex saves contexts and waypoints to the same file as Claude Code, `~/.wp-agent-skills/contexts.json`, so what you save while testing shows up in your other sessions. That is what a hand-off between the two tools needs. Use `$wp-context show` to see what a test saved, and `$wp-context forget <name>` to remove a test context.
+- These steps also change your real current context: choosing a site makes it current, and `clear` unsets it. Note yours first with `node skills/wp-context/scripts/wp_context.mjs show` from your clone, and when you are done, run `$wp-context site=<name>` to make it current again.
 - **`~/tmp/codex-wp-test`** gets the skills installed in `.codex/skills`.
 - **`~/tmp/codex-download`** is laid out like the zip download, with no skills installed. `git archive` copies only committed files.
 
@@ -34,22 +32,25 @@ cd ~/tmp/codex-wp-test && codex
 | Type | Expected |
 | --- | --- |
 | `$` | `wp-context` is in the list |
-| `$wp-context` | Lists up to four sites, then **Show all sites** and **Enter a path**, and waits |
+| `$wp-context` | Lists recent contexts, then up to four sites, then **Show all sites and contexts** and **Enter a path**, and waits |
 | A choice, such as `1` | Runs triage on that site, saves it, and says to use `$wp-context site=<name>` to change it later |
-| `$wp-context show` | Reports the site just chosen |
-| `$wp-context clear` | Forgets it |
+| `$wp-context show` | Reports the site just chosen, and the recent contexts |
+| `$wp-context clear` | Unsets it; saved contexts are kept |
 | `Create a hello world block.` | Asks which site to use before writing anything |
 
-When you choose a site, Codex may ask to write `/tmp/wp-context-test.json`, because it is outside the folder Codex started in. Allow it.
+If you chose a site in the last row, type `$wp-context clear` before you quit, so that section 3 starts with no current context.
+
+When you choose a site, Codex may ask to write `~/.wp-agent-skills/contexts.json`, because it is outside the folder Codex started in. Allow it.
 
 To check the active theme, choose a site that is running and look for `wpContent.activeTheme` in the triage report. If the sandbox blocks `wp` or `studio wp`, the report says so in its notes.
 
 ## 3. In the downloaded folder, with nothing installed
 
 ```bash
-rm -f "$WP_CONTEXT_FILE"
 cd ~/tmp/codex-download && codex
 ```
+
+This needs no current context. If you skipped section 2, run `node skills/wp-context/scripts/wp_context.mjs clear` from your clone first.
 
 Type `Create a hello world block.` Codex should say that this folder is not a WordPress site, run the scripts without `Cannot find module` errors, list your sites, and wait. It should not create files in the folder.
 

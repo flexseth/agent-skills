@@ -1,6 +1,6 @@
 ---
 name: wp-context
-description: "Use when the user asks to choose, switch, show or clear the WordPress site to work on (including /wp-context in Claude Code or $wp-context in Codex), or when a request needs a WordPress site and the current folder is not a recognized WordPress project. Finds local sites, asks which one to use, and remembers the choice. Not for the Interactivity API's data-wp-context directive."
+description: "Use when the user asks to choose, switch, show, clear or forget the WordPress site or context to work on, or to save a waypoint (including /wp-context in Claude Code or $wp-context in Codex), or when a request needs a WordPress site and the current folder is not a recognized WordPress project. Finds local sites, asks which one to use, and remembers recent sites and git worktrees with waypoints to resume from. Not for the Interactivity API's data-wp-context directive."
 compatibility: "Targets WordPress 7.0+ (PHP 7.4.0+). Filesystem-based agent with bash + node."
 ---
 
@@ -21,9 +21,14 @@ One of these, as a command option or in plain words:
 
 - `site=<name>`: use the local site with this name.
 - `path=<folder>`: use this folder.
-- `show`: report the saved site.
-- `clear`: forget the saved site.
+- `show`: report the current context and the recent ones.
+- `save <note>`: save a waypoint for the current context.
+- `clear`: unset the current context. Saved contexts are kept.
+- `forget <name>`: remove a saved context and its waypoints.
+- `help` or `--help`: list these commands.
 - Nothing: follow the procedure below.
+
+A context is the git worktree the work happens in, such as a plugin's repo, or the site root when the work isn't in git. Each one keeps its site, its history and up to 10 waypoints.
 
 Any other text is the task to do once a root is selected.
 
@@ -33,52 +38,54 @@ Script paths are relative to this skill's folder, the folder that holds this `SK
 
 In what you tell the user, write `/wp-context` in Claude Code and `$wp-context` in Codex.
 
-For `show` or `clear`, run `node scripts/wp_context.mjs show` or `node scripts/wp_context.mjs clear`, report `current` and any `notes`, and stop.
+For `help` or `--help`, run nothing: list the inputs above as commands, such as `/wp-context show`, each with what it does, and stop.
+
+For these commands, run the script, report the result and any `notes`, and stop:
+
+- `show`: `node scripts/wp_context.mjs show`. Report `current`, then `recent`, each with its latest waypoint note and when it was saved.
+- `save <note>`: `node scripts/wp_context.mjs save --note=<note>`. When this session has a context, add `--context=<current.id> --site=<current.site> --site-path=<current.sitePath>` from the latest output that gave it, `set` in step 4 or 5 or `show` in step 2. After this session runs `clear`, or `forget` on that context, it has none, so leave them out: the waypoint goes on the current context, which another session may have set. Tell the user which context it went on, from `context` in the output. Add `--job=<what the work was>` when you know it.
+- `clear`: `node scripts/wp_context.mjs clear`.
+- `forget <name>`: run `list`, confirm with the user which context they mean, then `node scripts/wp_context.mjs forget --context=<id>`.
 
 Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites.mjs`, then take the steps in order. As soon as a step settles on a root, announce its name, path and environment and go to step 4.
 
 1. **Explicit choice.** Use the given path, or the one site whose `name` matches exactly. If the path doesn't exist, or the name has no match or several, say so and ask as in step 3. Never substitute another site.
-2. **Defaults.** Skip this step if the user asked to switch. Use the first of these that exists:
+2. **Defaults.** Skip this step for a bare `/wp-context` or `$wp-context`, or if the user asked to switch. Use the first of these that exists:
    - the nearest root enclosing the current folder: the first entry in `sites` whose `path` is `cwd` or a parent of it, or a standalone plugin or theme that triage recognizes in the current folder
-   - the saved site: `current` from `node scripts/wp_context.mjs show`, when it is not `null`
-3. **Ask.** A bare `/wp-context` or `$wp-context` with no enclosing project and no valid saved site always ends here. Ask which site to use, **then stop and wait for the answer**. Do not choose for the user, even if there is only one candidate, and do not write anything.
-   - Offer up to four sites with name, environment and path, then **Show all sites** if there are more, and **Enter a path**.
-   - If no sites were found, show the welcome below instead.
+   - the current context: `current` from `node scripts/wp_context.mjs show`, when it is not `null`. Its site root is `sitePath`. Keep `current.id`, `current.site` and `current.sitePath` from that output: it is this session's context.
+3. **Ask.** A bare `/wp-context` or `$wp-context` always ends here, listing the current context first. Ask which site to use, **then stop and wait for the answer**. Do not choose for the user, even if there is only one candidate, and do not write anything.
+   - First offer the contexts in `recent` from `show` that are `selectable`, newest first: the worktree folder name or site, the site, the branch, and the latest waypoint's note and age. When a context has a latest waypoint, show the waypoint's `site`, not the context's: one worktree can be used from several sites, and the context holds only the last one.
+   - Then offer up to four sites from discovery that aren't already listed, with name, environment and path, then **Show all sites and contexts** if discovery found more than four new sites or `total` from `show` is larger than the number of contexts in `recent`, and **Enter a path**. For **Show all sites and contexts**, add `list` to the sites.
+   - If no sites were found, run `node scripts/wp_context.mjs list`. If none of its contexts is `selectable`, show the welcome in `references/welcome.md` instead, and ask for a path. Otherwise offer its selectable contexts, then **Enter a path**.
    - Treat the answer as an explicit choice.
+   - When the user picks a saved context, use its latest waypoint's `site` and `sitePath` as the site and root when that waypoint's `siteAvailable` is true. Otherwise use the context's `site` and `sitePath`, and if it has a latest waypoint, say that the waypoint's site is gone. If `branchNow` differs from the latest waypoint's `branch`, say so. If the latest waypoint has `fromOtherSession` and a `resume` command, offer that command to reopen the session where it was saved. It starts in the folder that session ran in. Don't run it.
 4. **Check, then save.** Before any project write, run `node ../wp-project-triage/scripts/detect_wp_project.mjs --root=<path>`.
    - Compare `signals.paths.repoRoot` in the output with the selected root, resolving symlinks. If they differ, triage inspected another folder. Tell the user it could not inspect the selected site, do not save the selection, do not write to the project, and stop.
    - If a note says the WordPress core files have no `wp-content` folder, the root is still a site. Save it as below, and ask where its content folder is before writing anything.
    - Otherwise, if `project.primary` is `unknown`, or the root doesn't suit the requested work, say so. For the saved site, go to step 3 and offer the list. If not, ask for a different path and wait.
-   - If the user chose this root in step 1 or 3, save it: `node scripts/wp_context.mjs set --path=<path> --site=<name> --environment=<environment> --inferred-from=<flag|prompt-user>`. Use `flag` when the request named the site or path, and `prompt-user` when the user answered your question. Do not save a root that came from step 2.
+   - If the user chose this root in step 1 or 3, select it: `node scripts/wp_context.mjs set --path=<path> --site=<name> --environment=<environment> --inferred-from=<flag|prompt-user>`. Use `flag` when the request named the site or path, and `prompt-user` when the user answered your question. For a saved worktree context, add `--worktree=<its path>`. Do not save a root that came from step 2. Keep `current.id` from the output: it is this session's context.
      - Take the name and environment from the matching `sites` entry. For a path not listed there, use the folder name and the first environment that fits: `wp-env` if the folder has a `.wp-env.json`, the environment of the listed site that contains the folder, or `web-root`.
-     - After saving, tell the user: "To change sites later, use `/wp-context site=<name>`." In Codex, write `$wp-context site=<name>` in that sentence instead.
-   - If there is a task, continue with the matching domain skill and pass it the same `--root=<path>`. This triage result still counts there, so don't run it again.
+     - After saving, tell the user how to come back to this site, with its real name in place of `<name>`: "To change sites later, use `/wp-context site=<name>`." For example, for maple-bakery write `/wp-context site=maple-bakery`. In Codex, write `$wp-context site=<name>` in that sentence instead.
+   - If there is a task, continue with the matching domain skill and pass it the same `--root=<path>`. This triage result still counts there, so don't run it again. Only pass a worktree as an explicit work target when the user picked that saved context in step 3. Determine the actual plugin or theme folder within it from the task and project, and ask if that is ambiguous instead of treating `<current.path>` itself as the owner. Tell the domain skill that the work goes in that target folder, keeping `--root` as the site root. For a site context or a context that came from step 2, let the domain skill choose the target from the task.
 
-Welcome, when no sites were found. In Codex, write `$wp-context` wherever it says `/wp-context`:
-
-> Welcome to WordPress Agent Skills! These skills need a WordPress site to work on, and I couldn't find one on this computer.
->
-> New to WordPress? Studio is the easiest way to create a local site: https://wordpress.studio
->
-> Already have a site? Give me the path to its folder.
->
-> Once you have a site:
-> - `/wp-context` finds your local sites and asks which one to use
-> - `/wp-context site=<name>` or `/wp-context path=<folder>` goes straight to one
-> - `/wp-context show` tells you which site is saved, and `/wp-context clear` forgets it
->
-> You can also ask in plain words, such as "switch to my demo site".
+5. **Follow the work.** Only for a root saved in step 4. A root that came from step 2 isn't saved, so skip this step and don't offer a waypoint.
+   - Once the plugin or theme folder the work goes in exists, and before changing it, run `set` again with the same `--path`, `--site`, `--environment` and `--inferred-from` as in step 4, plus `--worktree=<that folder>`. Pass the folder as it sits in the site, such as `<root>/wp-content/plugins/<name>`. The script records the git worktree holding it, or keeps the site when it isn't in git, and refuses a folder outside the site. Keep the new `current.id`. Tell the domain skill that the work goes in `<that folder>`, the one passed to `--worktree`, and keep `--root` as the site root. Don't pass `current.path` as the work target: it is the git worktree's top folder, which can be a monorepo or the site root, and it only identifies the context. For a new plugin or theme, scaffold it under the site context first, then run `set` before any further edits.
+   - When the task is done, ask once whether to save a waypoint, suggesting a one-line note. Save it only if the user says yes, with `save --context=<current.id> --site=<current.site> --site-path=<current.sitePath> --note=<note>`, taking all three from this session's latest `set` output.
 
 ## Verification
 
 - The user was told which root is in use before any project file changed.
-- After a save, `current.path` in the `set` output is the selected root, with any symlinks resolved.
+- After `set`, `current.sitePath` is the selected root, with any symlinks resolved, and `current.path` is the worktree when one was given.
+- No waypoint was saved without the user agreeing.
 - Triage and the domain skill received the same `--root`.
 
 ## Failure modes / debugging
 
 - **A site is missing from the list:** read `notes` for sources that could not be read, then scan its parent folder with `--roots=<folder>`.
-- **The saved site is ignored:** its folder is no longer available. Continue to step 3.
+- **The current context is ignored:** its folder is no longer available. If a note says only the worktree is gone, offer its site. If it says the root is gone, ask where the site is now. Otherwise continue to step 3.
+- **`forget` matches several contexts:** it lists their ids. Ask which one, then pass its id.
+- **The saved file is locked:** another session is writing to it. Run the command again. If it stays locked, a session may have stopped while writing: tell the user which lock file to delete.
+- **`notes` says saved entries were skipped:** the file had incomplete entries, perhaps from a hand edit. Report the note; the rest still works.
 - **A script is missing or fails:** first check that its path was built from this skill's folder, not the current folder. If it is still missing, tell the user which one. Without discovery, ask for a path. Without triage, do not save or write to the project.
 - **The site doesn't run:** being found or saved doesn't mean a site works. Report any error met during the work.
 
