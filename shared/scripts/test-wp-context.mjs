@@ -848,6 +848,8 @@ test("resume: a session id that starts with - or holds a control character, or a
     [{ name: "claude-code", session: "abc" }, "/tmp/a\nb", null],
     [{ name: "claude-code", session: "abc" }, "/tmp/a\rb", null],
     [{ name: "claude-code", session: "abc" }, "/tmp/a\u007fb", null],
+    [{ name: "claude-code", session: "abc" }, "-P", null],
+    [{ name: "claude-code", session: "abc" }, "site", null],
     [{ name: "claude-code", session: "a-b" }, "/tmp/site", "cd '/tmp/site' && claude --resume 'a-b'"],
   ];
   for (const [client, launchDir, resume] of cases) {

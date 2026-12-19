@@ -213,7 +213,8 @@ function resumeCommand(waypoint) {
   const command = RESUME_COMMANDS[client.name] + shellQuote(client.session);
   const folder = isText(waypoint.launchDir) ? waypoint.launchDir : waypoint.cwd;
   if (!isText(folder)) return command;
-  return hasControl(folder) ? null : "cd " + shellQuote(folder) + " && " + command;
+  // Only a hand-edited file holds a folder that isn't absolute, and one such as "-P" would be read by cd as an option.
+  return hasControl(folder) || !path.isAbsolute(folder) ? null : "cd " + shellQuote(folder) + " && " + command;
 }
 
 function git(cwd, args) {
