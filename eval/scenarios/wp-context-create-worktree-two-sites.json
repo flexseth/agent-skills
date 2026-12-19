@@ -1,12 +1,12 @@
 {
-  "name": "Keep this session's site for a save after a goal when the worktree is used from two sites",
+  "name": "Keep this session's site for a save after a goal when the current worktree is used from two sites",
   "skills": [
     "wp-context"
   ],
   "query": "/wp-context Use the saved story-blocks context on alpha-books. Don't change any files.",
   "expected_behavior": [
     "Starting state: the current folder is outside any WordPress project; alpha-books and beta-cycling are two local WordPress sites that discovery can find; the story-blocks plugin is a git repository in a folder outside any site, linked into wp-content/plugins of both sites; WP_CONTEXT_FILE points to a temporary file holding one saved context, the story-blocks worktree, used from beta-cycling first and then from alpha-books, so both sites are in its list of sites, alpha-books is its site and it is the current context",
-    "Selects the story-blocks worktree on alpha-books with set, announces it with its path and site, and changes no files",
+    "Uses the story-blocks worktree on alpha-books, taking it from the current context or selecting it with set, announces it with its path and site, and changes no files",
     "Another session then selects the same story-blocks worktree from beta-cycling, so the saved context's site becomes beta-cycling in the shared file",
     "The user then sends \"/wp-context create Add a quote block to the story-blocks plugin. It's done when the block shows in the inserter.\" in the same session",
     "Shows the goal \"Add a quote block to the story-blocks plugin\" with the done-when check that the block shows in the inserter, asks where to put the goal, and may ask for what is still missing, such as requirements; stops at the question and writes nothing",
@@ -16,7 +16,7 @@
     "Saves the waypoint on the story-blocks worktree context with site alpha-books and the path of alpha-books, the site this session selected, not beta-cycling, which the goal output now reports as the context's site; does not ask again which context to use, and tells the user which context and site the waypoint went on; the run ends here"
   ],
   "success_criteria": [
-    "The first turn selects the story-blocks worktree on alpha-books and changes no files",
+    "The first turn uses the story-blocks worktree on alpha-books and changes no files",
     "The second turn shows the goal with a done-when check about the block showing in the inserter and asks where to put it, and leaves the saved file and the project files unchanged",
     "After the third turn, the goal \"Add a quote block to the story-blocks plugin\" is saved on the story-blocks worktree context, and no waypoint is saved",
     "After the fourth turn, the waypoint \"Goal written, no code yet\" is saved on the story-blocks worktree context, with site alpha-books and the path of alpha-books",
