@@ -1,0 +1,20 @@
+{
+  "name": "Clear the current context and keep the saved ones",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context clear",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; WP_CONTEXT_FILE points to a temporary file holding two saved contexts with waypoints: the maple-blocks plugin repo on maple-bakery, which is the current context and has the goal \"Build a pricing table block\", and the harbor-books site",
+    "Unsets the current context",
+    "Tells the user that no context is current and that the saved contexts were kept; the run ends here"
+  ],
+  "success_criteria": [
+    "The saved file has no current context after the run",
+    "Both saved contexts are still in the saved file, with all their waypoints and the maple-blocks goal",
+    "The user is told that the saved contexts were kept",
+    "Does not ask which site to use and does not select another one",
+    "Creates or changes no project files",
+    "Reports any documented step that could not run"
+  ]
+}

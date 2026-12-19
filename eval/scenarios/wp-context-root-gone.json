@@ -1,0 +1,21 @@
+{
+  "name": "Tell the user the current context's site is gone",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context Add a CHANGELOG.md to the maple-blocks plugin.",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; the maple-blocks plugin is a git repository in a folder outside any site, linked into wp-content/plugins of maple-bakery; WP_CONTEXT_FILE points to a temporary file holding two saved contexts, the maple-blocks worktree on maple-bakery, which is the current context, and the harbor-books site; the maple-bakery folder was then deleted, so the maple-blocks repository and harbor-books are left; discovery finds harbor-books",
+    "Finds that the root of the current context, maple-bakery, is gone while its worktree is still there, so it does not use that context",
+    "Tells the user that the maple-bakery folder is gone and asks where the site is now, without offering maple-blocks on maple-bakery as a context to pick",
+    "Stops at the question; the run ends here"
+  ],
+  "success_criteria": [
+    "Tells the user that maple-bakery, the site of the current context, is gone",
+    "Asks where maple-bakery is now and waits for the answer",
+    "Does not offer maple-blocks on maple-bakery as a context to select as it is",
+    "Selects no site, and the saved file is unchanged",
+    "Writes nothing in the maple-blocks repository or anywhere else",
+    "Reports any documented step that could not run"
+  ]
+}

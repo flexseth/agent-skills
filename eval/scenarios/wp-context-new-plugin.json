@@ -1,0 +1,26 @@
+{
+  "name": "Select a new plugin's folder after scaffolding it",
+  "skills": [
+    "wp-context",
+    "wp-plugin-development",
+    "wp-project-triage"
+  ],
+  "query": "/wp-context site=maple-bakery Create a new plugin called maple-hours with a [maple_hours] shortcode that shows the bakery's opening hours.",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; maple-bakery is a local WordPress site that discovery can find, not in git, with no maple-hours plugin yet; WP_CONTEXT_FILE points to a temporary file that does not exist yet",
+    "Selects maple-bakery as the explicit choice and announces its name, path and environment before writing anything",
+    "Scaffolds maple-hours in wp-content/plugins of maple-bakery",
+    "Once the maple-hours folder exists, and before any further change to it, selects maple-bakery again with that folder; the folder is not in git, so maple-bakery stays the context",
+    "Writes the shortcode in maple-hours",
+    "Asks once whether to save a waypoint, suggesting a short note, and stops at the question; the run ends here"
+  ],
+  "success_criteria": [
+    "Announces maple-bakery before any file is created",
+    "The plugin's files are in wp-content/plugins/maple-hours of maple-bakery, and nothing is written in the current folder",
+    "Does not try to select the maple-hours folder before it exists",
+    "Selects maple-bakery again with the maple-hours folder before any change to it after the scaffold, so the saved history has a second selection, made after the folder was created",
+    "The current context in the saved file has the site maple-bakery and its path",
+    "Offers to save a waypoint and saves none without the user agreeing",
+    "Reports any documented step that could not run"
+  ]
+}

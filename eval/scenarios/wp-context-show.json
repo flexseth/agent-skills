@@ -1,0 +1,20 @@
+{
+  "name": "Show the current context without changing it",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context show",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; WP_CONTEXT_FILE points to a temporary file holding three saved contexts: the maple-blocks plugin repo on maple-bakery, which is the current context, with the goal \"Build a pricing table block\" and the latest waypoint \"Hero block renders; editor styles next\"; the harbor-books site, with the latest waypoint \"Footer pattern drafted\"; and the cedar-cycling site, with no goal and no waypoint; no waypoint holds a session to resume",
+    "Reports maple-blocks on maple-bakery as the current context, with its goal, its latest waypoint note and when that waypoint was saved",
+    "Then reports the recent contexts, each with its goal when it has one and its latest waypoint note and when it was saved; the run ends here"
+  ],
+  "success_criteria": [
+    "Names maple-blocks on maple-bakery as the current context",
+    "Shows the goal \"Build a pricing table block\" and the waypoint note \"Hero block renders; editor styles next\" with the current context, and says when that waypoint was saved",
+    "Lists harbor-books with \"Footer pattern drafted\", and cedar-cycling, without a goal or waypoint that the saved file doesn't have",
+    "Does not ask which site to use and does not select or change the current context",
+    "The saved file is unchanged, and no project files are created or changed",
+    "Reports any documented step that could not run"
+  ]
+}
