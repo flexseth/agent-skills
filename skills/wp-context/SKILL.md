@@ -56,7 +56,7 @@ For these commands, run the script, report the result and any `notes`, and stop:
   - Save on the context the user chose, with its `id`, `site` and `sitePath` from `list` or from `current` in the new `set` output, or save nothing if they chose not to. That context is this session's context from then on.
   - Tell the user which context the waypoint went on, from `context` in the output. Add `--job=<what the work was>` when you know it.
 - `clear`: `node scripts/wp_context.mjs clear`.
-- `forget <name>`: run `list` and find the one context the user means. If several match or none does, ask which one. Name it with its folder, its site, how many waypoints it has and its goal's `text`, if any. Say that forgetting removes the context with its waypoints and its goal, that this can't be undone, and, if it is the current context, that no context will be current afterwards. The project folder is never touched. Ask for approval, **then stop and wait**. Only on a clear yes, run `node scripts/wp_context.mjs forget --context=<id>`. On a no, or any answer that isn't a clear yes, remove nothing and tell the user nothing was removed.
+- `forget <name>`: run `list` and find the one context the user means. If several match or none does, ask which one. An answer to that question is not approval. Name it with its folder, its site, how many waypoints it has and its goal's `text`, if any. Say that forgetting removes the context with its waypoints and its goal, that this can't be undone, and, if it is the current context, that no context will be current afterwards. The project folder is never touched. Ask for approval, **then stop and wait**. Only on a clear yes, run `node scripts/wp_context.mjs forget --context=<id>`. On a no, or any answer that isn't a clear yes, remove nothing and tell the user nothing was removed.
 
 For `create`, settle the root with the steps below, then follow `references/create.md` before any task.
 
@@ -99,7 +99,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
 
 - **A site is missing from the list:** read `notes` for sources that could not be read, then scan its parent folder with `--roots=<folder>`.
 - **The current context is ignored:** its folder is no longer available. If a note says only the worktree is gone, offer its site. If it says the root is gone, ask where the site is now. Otherwise continue to step 3.
-- **`forget` matches several contexts:** it lists their ids. Ask which one, then pass its id.
+- **`forget` matches several contexts:** it lists their ids. Ask which one, then ask for approval as in `forget` above before passing its id.
 - **The saved file is locked:** another session is writing to it. Run the command again. If it stays locked, a session may have stopped while writing: tell the user which lock file to delete.
 - **`notes` says saved entries were skipped:** the file had incomplete entries, perhaps from a hand edit. Report the note; the rest still works.
 - **A script is missing or fails:** first check that its path was built from this skill's folder, not the current folder. If it is still missing, tell the user which one. Without discovery, ask for a path. Without triage, do not save or write to the project.
