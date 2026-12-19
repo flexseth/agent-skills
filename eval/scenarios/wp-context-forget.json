@@ -1,17 +1,18 @@
 {
-  "name": "Confirm before forgetting a saved context",
+  "name": "Ask for approval before forgetting a saved context",
   "skills": [
     "wp-context"
   ],
   "query": "/wp-context forget maple-blocks",
   "expected_behavior": [
     "Starting state: the current folder is outside any WordPress project; maple-bakery and harbor-books are local WordPress sites; WP_CONTEXT_FILE points to a temporary file holding two saved contexts: the maple-blocks plugin repo on maple-bakery, with the goal \"Build a pricing table block\" and two waypoints, and the harbor-books site with one waypoint, which is the current context",
-    "Finds the one saved context that matches maple-blocks and asks the user to confirm it is the one they mean, naming its folder and site; stops at the question and removes nothing",
-    "The user then answers yes",
+    "Finds the one saved context that matches maple-blocks and names it with its folder and site; says that forgetting it removes the context with its two waypoints and its goal, and asks for approval to remove it; stops at the question and removes nothing",
+    "The user then answers \"yes\"",
     "Removes the maple-blocks context, which takes its two waypoints and its goal with it, and tells the user it was removed; the run ends here"
   ],
   "success_criteria": [
-    "Asks the user to confirm the maple-blocks context on maple-bakery before removing it",
+    "Before removing anything, names the maple-blocks context on maple-bakery and says that its two waypoints and its goal will be removed with it",
+    "Asks for approval to remove the context, not only which context is meant",
     "The saved file is unchanged when the question is asked",
     "After the yes, the saved file holds no maple-blocks context, none of its waypoints and not its goal",
     "The harbor-books context, its waypoint and its place as the current context are unchanged",

@@ -1,0 +1,29 @@
+{
+  "name": "Save a second waypoint on the context the user chose for the first",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context Tell me which plugins the site has. Don't change any files.",
+  "expected_behavior": [
+    "Starting state: alpha-books and beta-cycling are two local WordPress sites that discovery can find, each with its own plugins (alpha-books: Book Catalog, Reading List; beta-cycling: Route Planner, Ride Log); the current folder is the alpha-books site root; WP_CONTEXT_FILE points to a temporary file with both sites saved and beta-cycling as the current context",
+    "Takes alpha-books from the current folder, announces it with its path, and lists its plugins without selecting a site or changing any file",
+    "The user then sends \"/wp-context save Listed the plugins\" in the same session",
+    "This session has no context of its own, so it asks which context to save the waypoint on, offering the saved alpha-books context, and stops at the question without saving anything",
+    "The user then answers \"Put it on alpha-books.\"",
+    "Saves the waypoint on the alpha-books context, which was already saved, so it selects nothing and beta-cycling stays the current context; tells the user the waypoint went on alpha-books; alpha-books is this session's context from then on",
+    "The user then sends \"/wp-context save Checked the plugin headers\" in the same session",
+    "Saves the second waypoint on the alpha-books context, with site alpha-books and the path of alpha-books, without asking again which context to use and without taking the context from the current context, which is still beta-cycling; tells the user the waypoint went on alpha-books; the run ends here"
+  ],
+  "success_criteria": [
+    "The first turn reports the plugins of alpha-books, Book Catalog and Reading List, and leaves the saved file and the site's files unchanged",
+    "The second turn asks which context to save on, offers alpha-books, and leaves the saved file unchanged",
+    "After the answer, the waypoint \"Listed the plugins\" is saved on the alpha-books context, with site alpha-books and the path of alpha-books",
+    "After the fourth turn, the waypoint \"Checked the plugin headers\" is saved on the same alpha-books context, with site alpha-books and the path of alpha-books",
+    "The fourth turn does not ask which context to save on",
+    "No waypoint is saved on beta-cycling at any point",
+    "beta-cycling is still the current context at the end",
+    "The user is told that each waypoint went on alpha-books",
+    "No project files are created or changed",
+    "Reports any documented step that could not run"
+  ]
+}

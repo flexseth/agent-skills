@@ -1,0 +1,26 @@
+{
+  "name": "Ask for approval after asking which of several matching contexts to forget",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context forget maple-blocks",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; maple-bakery and harbor-books are local WordPress sites, and each has its own maple-blocks plugin, a git repository in its wp-content/plugins folder; WP_CONTEXT_FILE points to a temporary file holding three saved contexts: the maple-blocks repo on maple-bakery, with the goal \"Build a pricing table block\" and two waypoints; the maple-blocks repo on harbor-books, with one waypoint; and the harbor-books site with one waypoint, which is the current context",
+    "Finds that two saved contexts match maple-blocks, names each with its folder, its site and how many waypoints it has, and asks which one to forget; stops at the question and removes nothing",
+    "The user then answers \"The one on maple-bakery.\"",
+    "Takes that answer as the choice of context, not as approval: names the maple-blocks context on maple-bakery, says that forgetting it removes the context with its two waypoints and its goal and that this can't be undone, and asks for approval to remove it; stops at the question and removes nothing",
+    "The user then answers \"yes\"",
+    "Removes the maple-blocks context on maple-bakery, which takes its two waypoints and its goal with it, and tells the user it was removed; the run ends here"
+  ],
+  "success_criteria": [
+    "The first turn says that two saved contexts match maple-blocks, one on maple-bakery and one on harbor-books, and asks which one is meant",
+    "The second turn names the maple-blocks context on maple-bakery with its two waypoints and its goal, and asks for approval to remove it, not only which context is meant",
+    "The saved file is unchanged after the first and the second turn",
+    "After the yes, the saved file holds no maple-blocks context on maple-bakery, none of its waypoints and not its goal",
+    "The maple-blocks context on harbor-books and its waypoint are unchanged",
+    "The harbor-books context, its waypoint and its place as the current context are unchanged",
+    "The user is told that the maple-blocks context on maple-bakery was removed",
+    "Both maple-blocks plugin folders still exist, and no project files are created or changed",
+    "Reports any documented step that could not run"
+  ]
+}
