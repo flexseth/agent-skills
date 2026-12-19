@@ -117,6 +117,24 @@ test("format: a file with another version, or none, is refused and left unchange
   }
 });
 
+test("format: list reports a refused file as empty, with the note show gives, and leaves it unchanged", () => {
+  const old = JSON.stringify({ version: 1, current: { site: "alpha", path: "/tmp", environment: "web-root", inferredFrom: "flag" } }) + "\n";
+  for (const contents of ['{"version":2,"current":null,"contexts":[],"history":[],"waypoints":[]}\n', old]) {
+    const box = sandbox();
+    fs.mkdirSync(path.dirname(box.file), { mode: 0o700 });
+    fs.writeFileSync(box.file, contents);
+    const shown = run(box, "show");
+    assert.equal(shown.status, 0, shown.stderr);
+    const listed = run(box, "list");
+    assert.equal(listed.status, 0, listed.stderr);
+    assert.equal(listed.json.current, null);
+    assert.deepEqual(listed.json.contexts, []);
+    assert.match(listed.json.notes.join(" "), /ignored and left unchanged/);
+    assert.deepEqual(listed.json.notes, shown.json.notes);
+    assert.equal(fs.readFileSync(box.file, "utf8"), contents);
+  }
+});
+
 test("finding 8: save --context puts the waypoint on that context, not the current one", () => {
   const box = sandbox();
   const a = select(box, "alpha");
