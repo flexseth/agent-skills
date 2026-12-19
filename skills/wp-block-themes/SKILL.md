@@ -35,6 +35,7 @@ Script paths are relative to this skill's folder. `<project root>` is the user's
 4. On a full site (`wp-site`), choose the target before changing code: the theme the user named, otherwise the active theme (`wpContent.activeTheme`). `wpContent.themes[].isBlockTheme` says which themes are block themes. Confirm with the user before changing a theme that gets updates from its author. Never edit `wp-includes/` or `wp-admin/`. If the target is unclear, ask one question. In a wp-env project (`wp-env`), the target is one of the folders listed in `wpEnv`: the one the user named, otherwise the one that clearly owns the work. If none fits, ask.
 5. Detect theme roots + key folders:
    - `node scripts/detect_block_themes.mjs --root=<project root>`
+   - It lists each folder that has a `theme.json`, and each block theme that has none. For a theme without one, `themeJson` is null and `hasThemeJson` is false.
 6. If multiple themes exist, pick one and scope all changes to that theme root.
 
 Tell the user which target you chose, and about any step here that you skipped or could not run.

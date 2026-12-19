@@ -113,10 +113,12 @@ function findFilesRecursive(repoRoot, predicate, { maxFiles = 6000, maxDepth = 1
   return { results, truncated: false };
 }
 
-function summarizeTheme(repoRoot, themeJsonPath) {
-  const json = readJsonSafe(themeJsonPath);
-  const rel = path.relative(repoRoot, themeJsonPath);
-  const rootDir = path.dirname(rel);
+// Describes the theme in themeDir. themeJson is null and hasThemeJson is false when the folder has no theme.json.
+function summarizeTheme(repoRoot, themeDir) {
+  const themeJsonPath = path.join(themeDir, "theme.json");
+  const hasThemeJson = Boolean(statSafe(themeJsonPath)?.isFile());
+  const json = hasThemeJson ? readJsonSafe(themeJsonPath) : null;
+  const rootDir = path.relative(repoRoot, themeDir) || ".";
 
   const templatesDir = path.join(repoRoot, rootDir, "templates");
   const partsDir = path.join(repoRoot, rootDir, "parts");
@@ -128,7 +130,8 @@ function summarizeTheme(repoRoot, themeJsonPath) {
 
   return {
     themeRoot: rootDir,
-    themeJson: rel,
+    themeJson: hasThemeJson ? path.relative(repoRoot, themeJsonPath) : null,
+    hasThemeJson,
     version: typeof json?.version === "number" ? json.version : null,
     hasTemplates,
     hasParts,
@@ -156,12 +159,24 @@ function getRepoRoot(argv) {
 function main() {
   const repoRoot = getRepoRoot(process.argv.slice(2));
 
-  const { results: themeJsonFiles, truncated } = findFilesRecursive(repoRoot, (p) => path.basename(p) === "theme.json", {
-    maxFiles: 8000,
-    maxDepth: 12,
-  });
+  // A folder is listed when it has a theme.json, or when it is a theme folder (a style.css with a Theme Name header)
+  // that WordPress would call a block theme. A block theme does not need a theme.json.
+  const { results: files, truncated } = findFilesRecursive(
+    repoRoot,
+    (p) => ["theme.json", "style.css"].includes(path.basename(p)),
+    { maxFiles: 8000, maxDepth: 12 }
+  );
 
-  const themes = themeJsonFiles.map((p) => summarizeTheme(repoRoot, p));
+  // A folder with both files is listed once.
+  const themeDirs = new Set();
+  for (const file of files) {
+    const dir = path.dirname(file);
+    if (themeDirs.has(dir)) continue;
+    if (path.basename(file) === "style.css" && !(readHeader(file, "Theme Name") && isBlockThemeFolder(dir))) continue;
+    themeDirs.add(dir);
+  }
+
+  const themes = [...themeDirs].map((dir) => summarizeTheme(repoRoot, dir));
 
   const report = {
     tool: { name: "detect_block_themes", version: "0.1.0" },

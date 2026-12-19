@@ -55,6 +55,7 @@ function makeSite() {
   theme(site, "templates-no-json", ["templates/index.html"]);
   theme(site, "legacy-block-templates", ["block-templates/index.html"]);
   theme(site, "child-of-block", ["theme.json", "functions.php"], "block-templates");
+  theme(site, "child-no-json-of-block", ["functions.php"], "block-templates");
   theme(site, "child-of-classic", ["functions.php"], "classic");
   theme(site, "child-missing-parent", ["functions.php"], "not-installed");
   theme(site, "names-itself", ["templates/index.html"], "names-itself");
@@ -160,7 +161,7 @@ test("the report is still a site report for the folder given with --root", () =>
   assert.equal(fs.realpathSync(report.signals.paths.repoRoot), box.site);
   assert.ok(report.tooling.php && report.tooling.node && report.tooling.tests);
   assert.deepEqual(report.wpContent.plugins.map((p) => p.slug), ["hello-harbor"]);
-  assert.equal(report.wpContent.themes.length, 15);
+  assert.equal(report.wpContent.themes.length, 16);
   // The root-level signal describes a theme in the root folder only, so it is false on a site.
   assert.equal(report.signals.isBlockTheme, false);
 });
@@ -174,11 +175,16 @@ test("with --root on each theme folder, signals.isBlockTheme and project.primary
   }
 });
 
-// detect_block_themes.mjs lists only the folders that have a theme.json.
-test("detect_block_themes.mjs marks each theme it lists by the same rule", () => {
+// detect_block_themes.mjs lists each folder that has a theme.json, and each block theme without one.
+function blockThemesReport() {
   const result = spawnSync(process.execPath, [BLOCK_THEMES_SCRIPT, "--root=" + box.site], { cwd: box.cwd, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
-  const listed = JSON.parse(result.stdout).themes;
+  return JSON.parse(result.stdout);
+}
+const listedSlugs = (listed) => listed.map((t) => path.basename(t.themeRoot));
+
+test("detect_block_themes.mjs marks each theme it lists by the same rule", () => {
+  const listed = blockThemesReport().themes;
   const slugs = listed.map((t) => path.basename(t.themeRoot));
   for (const slug of ["block-templates", "child-of-block", "classic-json-parts", "classic-json-php-templates"]) {
     assert.ok(slugs.includes(slug), `${slug} is not listed`);
@@ -187,6 +193,46 @@ test("detect_block_themes.mjs marks each theme it lists by the same rule", () =>
     const slug = path.basename(themeRoot);
     assert.equal(isBlockTheme, themeNamed(slug).isBlockTheme, slug);
   }
+});
+
+test("detect_block_themes.mjs lists a block theme that has no theme.json", () => {
+  const listed = blockThemesReport().themes;
+  for (const slug of ["templates-no-json", "legacy-block-templates"]) {
+    const found = listed.find((t) => path.basename(t.themeRoot) === slug);
+    assert.ok(found, `${slug} is not listed`);
+    assert.equal(found.isBlockTheme, true, slug);
+    assert.equal(found.hasThemeJson, false, slug);
+    assert.equal(found.themeJson, null, slug);
+    assert.equal(found.version, null, slug);
+  }
+});
+
+test("detect_block_themes.mjs lists a child theme without theme.json whose parent has templates/index.html", () => {
+  const found = blockThemesReport().themes.find((t) => path.basename(t.themeRoot) === "child-no-json-of-block");
+  assert.ok(found, "child-no-json-of-block is not listed");
+  assert.equal(found.isBlockTheme, true);
+  assert.equal(found.hasThemeJson, false);
+  assert.equal(found.themeJson, null);
+});
+
+test("detect_block_themes.mjs does not list a classic theme that has no theme.json", () => {
+  const slugs = listedSlugs(blockThemesReport().themes);
+  for (const slug of ["classic", "child-of-classic", "child-missing-parent", "grandchild-of-block"]) {
+    assert.ok(!slugs.includes(slug), `${slug} is listed`);
+  }
+});
+
+test("detect_block_themes.mjs lists a theme with theme.json once, with its theme.json path", () => {
+  const { themes, count } = blockThemesReport();
+  assert.equal(count, themes.length);
+  const slugs = listedSlugs(themes);
+  assert.equal(new Set(slugs).size, slugs.length, "a theme is listed twice");
+  const found = themes.filter((t) => path.basename(t.themeRoot) === "block-templates");
+  assert.equal(found.length, 1);
+  assert.equal(found[0].themeJson, path.join("wp-content", "themes", "block-templates", "theme.json"));
+  assert.equal(found[0].hasThemeJson, true);
+  assert.equal(found[0].version, 3);
+  assert.equal(found[0].isBlockTheme, true);
 });
 
 test("every field the schema requires is present", () => {
