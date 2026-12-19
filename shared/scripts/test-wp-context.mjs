@@ -1,9 +1,10 @@
 // Tests for skills/wp-context/scripts/wp_context.mjs: one case per Copilot finding on PR #12,
-// then the goal command, which stores the goal and requirements of the work on a context.
+// then the goal command, which stores the goal and requirements of the work on a context,
+// then what a waypoint records to resume its session: the tool, the session and its launch folder.
 // Each case runs the real script with HOME and WP_CONTEXT_FILE in a new temporary folder.
 // Run with: node --test shared/scripts/test-wp-context.mjs
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -249,7 +250,8 @@ test("review 2, finding 1: a 0.1.0 file with an object as current is refused and
 });
 
 test("review 2, finding 5: a waypoint's client with a bad session or name gives no resume command", () => {
-  const box = sandbox();
+  // Without a tool process, the waypoint has no launch folder, so the command starts in its cwd.
+  const box = fakePs(sandbox(), NO_PROCESS);
   const id = select(box, "alpha");
   const saved = run(box, "save", "--context=" + id, "--note=x");
   assert.equal(saved.status, 0, saved.stderr);
@@ -697,6 +699,28 @@ test("goal: reads stdin from a pipe whose writer is slow", () => {
   assert.equal(json.context.goal.text, GOAL.text);
 });
 
+// Every process the script asks about is the given pid's child, and that pid is claude.
+const claudeAt = (pid) => 'if [ "$4" = "' + pid + '" ]; then echo "1 claude"; else echo "' + pid + ' sh"; fi';
+
+// A process that runs in a folder, standing in for the claude process a session was started from.
+function processIn(folder) {
+  return spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { cwd: folder, stdio: "ignore" });
+}
+
+// The script reads a process's folder for real: from /proc on Linux, or with lsof elsewhere.
+function folderLookupSkip() {
+  if (process.platform === "linux") return fs.existsSync("/proc/self/cwd") ? false : "/proc is not mounted";
+  const result = spawnSync("lsof", ["-a", "-p", String(process.pid), "-d", "cwd", "-Fn"], { encoding: "utf8" });
+  return result.status === 0 && /^n\//m.test(result.stdout) ? false : "lsof can't read a process's folder here";
+}
+
+// Changes the first saved waypoint in the file, as an older version or a hand edit could have left it.
+function changeWaypoint(box, change) {
+  const state = JSON.parse(fs.readFileSync(box.file, "utf8"));
+  change(state.waypoints[0]);
+  fs.writeFileSync(box.file, JSON.stringify(state));
+}
+
 test("client: --client names the tool when no process is found, so the waypoint gets a resume command", () => {
   const box = fakePs(sandbox(), NO_PROCESS);
   const id = select(box, "alpha");
@@ -729,7 +753,7 @@ test("client: a tool process found above the script wins over --client", () => {
   assert.deepEqual(shown.json.client, { name: "claude-code", session: "abc" });
 });
 
-test("client: an unknown --client is refused and changes nothing", () => {
+test("client: an unknown --client or an empty --launch-dir is refused and changes nothing", () => {
   const box = fakePs(sandbox(), NO_PROCESS);
   const site = makeSite(box, "alpha");
   const first = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--client=nonsense");
@@ -738,10 +762,74 @@ test("client: an unknown --client is refused and changes nothing", () => {
   assert.ok(!fs.existsSync(box.file));
   const id = select(box, "alpha");
   const before = fs.readFileSync(box.file, "utf8");
-  for (const [option, message] of [["--client=nonsense", /Use one of: claude-code, codex\./], ["--client=", /Use one of/]]) {
+  for (const [option, message] of [["--client=nonsense", /Use one of: claude-code, codex\./], ["--client=", /Use one of/], ["--launch-dir=", /Missing a value for --launch-dir/]]) {
     const saved = run(box, "save", "--context=" + id, "--note=x", option);
     assert.equal(saved.status, 1, option);
     assert.match(saved.stderr, message);
     assert.equal(fs.readFileSync(box.file, "utf8"), before);
+  }
+});
+
+test("launch folder: save reads it from the tool's process, not the folder save runs in", { skip: folderLookupSkip() }, () => {
+  const box = sandbox();
+  const launch = path.join(box.home, "launch");
+  const elsewhere = path.join(box.home, "elsewhere");
+  for (const folder of [launch, elsewhere]) fs.mkdirSync(folder);
+  const tool = processIn(launch);
+  try {
+    fakePs(box, claudeAt(tool.pid));
+    const id = select(box, "alpha");
+    const saved = runIn(box, elsewhere, "save", "--context=" + id, "--note=x", "--session=abc");
+    assert.equal(saved.status, 0, saved.stderr);
+    assert.deepEqual(saved.json.client, { name: "claude-code", session: "abc" });
+    assert.equal(saved.json.waypoint.launchDir, launch);
+    assert.equal(saved.json.waypoint.cwd, elsewhere);
+    assert.equal(saved.json.context.latestWaypoint.resume, "cd '" + launch + "' && claude --resume 'abc'");
+    // The folder read from the process wins over --launch-dir.
+    const given = runIn(box, elsewhere, "save", "--context=" + id, "--note=y", "--session=abc", "--launch-dir=" + elsewhere);
+    assert.equal(given.status, 0, given.stderr);
+    assert.equal(given.json.waypoint.launchDir, launch);
+  } finally {
+    tool.kill();
+  }
+});
+
+test("launch folder: --launch-dir is kept when no process is found or its folder can't be read", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const id = select(box, "alpha");
+  const launch = path.join(box.home, "launch");
+  fs.mkdirSync(launch);
+  fs.symlinkSync(launch, path.join(box.home, "link"));
+  const save = (...args) => {
+    const result = run(box, "save", "--context=" + id, "--note=x", "--session=abc", ...args);
+    assert.equal(result.status, 0, result.stderr);
+    return result.json;
+  };
+  // Without a process or --launch-dir, the folder isn't known.
+  assert.equal(save("--client=claude-code").waypoint.launchDir, null);
+  // ~ is expanded and links are resolved, as for the other folders.
+  const linked = save("--client=claude-code", "--launch-dir=~/link");
+  assert.equal(linked.waypoint.launchDir, launch);
+  assert.equal(linked.waypoint.cwd, box.home);
+  assert.equal(linked.context.latestWaypoint.resume, "cd '" + launch + "' && claude --resume 'abc'");
+  // A folder that doesn't exist is kept, resolved from the folder save ran in.
+  assert.equal(save("--client=claude-code", "--launch-dir=gone/folder").waypoint.launchDir, path.join(box.home, "gone", "folder"));
+  // A tool process whose folder can't be read, because it has exited.
+  fakePs(box, claudeAt(spawnSync(process.execPath, ["-e", ""]).pid));
+  const unread = save("--launch-dir=~/link");
+  assert.equal(unread.client.name, "claude-code");
+  assert.equal(unread.waypoint.launchDir, launch);
+});
+
+test("launch folder: a waypoint without one still resumes from its cwd", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const id = select(box, "alpha");
+  const saved = run(box, "save", "--context=" + id, "--note=x", "--client=claude-code", "--session=abc", "--launch-dir=" + path.join(box.home, "launch"));
+  assert.equal(saved.status, 0, saved.stderr);
+  const fromCwd = "cd '" + box.home + "' && claude --resume 'abc'";
+  // Saved before launchDir was recorded, or with a value that isn't a folder.
+  for (const change of [(w) => delete w.launchDir, (w) => { w.launchDir = ""; }, (w) => { w.launchDir = 42; }]) {
+    changeWaypoint(box, change);
+    assert.equal(run(box, "show").json.current.latestWaypoint.resume, fromCwd);
   }
 });

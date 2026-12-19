@@ -40,8 +40,8 @@ const INFERRED_FROM = ["flag", "prompt-user"];
 const RESUME_COMMANDS = { "claude-code": "claude --resume ", codex: "codex resume " };
 const CLIENTS = Object.keys(RESUME_COMMANDS);
 
-// What the script can't always find itself: which tool runs it, and its session.
-const CLIENT_OPTIONS = ["session", "client"];
+// What the script can't always find itself: which tool runs it, its session, and the folder it started in.
+const CLIENT_OPTIONS = ["session", "client", "launch-dir"];
 
 const COMMANDS = {
   show: [...CLIENT_OPTIONS],
@@ -86,6 +86,8 @@ const HELP = [
   "  --session=<id>         the session id, when it isn't in the environment.",
   "  --client=<name>        the tool running the script, " + CLIENTS.join(" or ") + ", when no such process is found",
   "                         above the script, as on Windows.",
+  "  --launch-dir=<folder>  the folder the session started in, when it can't be read from that process.",
+  "                         save keeps it with the waypoint, so the resume command starts there.",
   "",
   "State is stored in ~/.wp-agent-skills/contexts.json, or in the file named by WP_CONTEXT_FILE.",
   "",
@@ -128,8 +130,9 @@ function getStateFile() {
   return path.join(os.homedir(), ".wp-agent-skills", "contexts.json");
 }
 
-// The tool running this script: the nearest claude or codex process above it. A tool started from the
-// other inherits the other's session variable, so the variables alone can't tell which one is running.
+// The tool running this script, the nearest claude or codex process above it, and that process's id.
+// A tool started from the other inherits the other's session variable, so the variables alone can't tell
+// which one is running.
 function findClientProcess() {
   if (process.platform === "win32") return null;
   let pid = process.ppid;
@@ -138,8 +141,8 @@ function findClientProcess() {
     const match = result.status === 0 ? result.stdout.trim().match(/^(\d+)\s+(.*)$/s) : null;
     if (!match) return null;
     const words = match[2].split(/\s+/).slice(0, 2).map((word) => path.basename(word).toLowerCase());
-    if (words.includes("codex")) return "codex";
-    if (words.includes("claude")) return "claude-code";
+    if (words.includes("codex")) return { name: "codex", pid };
+    if (words.includes("claude")) return { name: "claude-code", pid };
     pid = Number(match[1]);
   }
   return null;
@@ -147,29 +150,61 @@ function findClientProcess() {
 
 // A process found above the script names the tool. --client is used only when none is found, and comes
 // before the session variables because it is explicit.
-function getClient(options) {
+function getClient(options, found) {
   const ids = { codex: process.env.CODEX_THREAD_ID, "claude-code": process.env.CLAUDE_CODE_SESSION_ID };
   // Without either, Codex first: a Codex started from Claude Code inherits CLAUDE_CODE_SESSION_ID.
   const guess = ids.codex ? "codex" : ids["claude-code"] ? "claude-code" : null;
-  const name = findClientProcess() ?? options.client ?? guess;
+  const name = found ? found.name : options.client ?? guess;
   return { name, session: options.session || (name && ids[name]) || null };
 }
 
-// --client stands in for what the script can't find, so a bad value is refused before anything runs,
-// rather than saved.
+// The folder a process runs in, or null. The claude process keeps the folder it was started in as its own,
+// even after its shell tool changes folders, and Claude Code finds a session again only from that folder.
+function processFolder(pid) {
+  let folder = null;
+  if (process.platform === "linux") {
+    try {
+      folder = fs.readlinkSync("/proc/" + pid + "/cwd");
+    } catch {
+      return null;
+    }
+  } else {
+    const result = spawnSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], { encoding: "utf8", timeout: 2000 });
+    const line = result.status === 0 ? result.stdout.split("\n").find((l) => l.startsWith("n")) : undefined;
+    folder = line ? line.slice(1) : null;
+  }
+  // lsof writes a character it can't print as an escape, and Linux adds " (deleted)" to a removed folder,
+  // so only a folder that exists as it was read is kept.
+  return folder && path.isAbsolute(folder) && existsDir(folder) ? folder : null;
+}
+
+// The folder the session started in: read from the tool's process, or else taken from --launch-dir.
+function findLaunchDir(found, option) {
+  const detected = found ? processFolder(found.pid) : null;
+  if (detected || option === undefined) return detected;
+  const folder = path.resolve(expandHome(option));
+  return realOrNull(folder) || folder;
+}
+
+// --client and --launch-dir stand in for what the script can't find, so a bad value is refused before
+// anything runs, rather than saved.
 function assertClientOptions(options) {
   if (options.client !== undefined) assertAllowed("client", options.client, CLIENTS);
+  if (options["launch-dir"] === "") throw new Error("Missing a value for --launch-dir.");
 }
 
 function shellQuote(value) {
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 
-// Claude Code finds a session only from the folder it was started in, so the command starts there.
-function resumeCommand(client, cwd) {
+// Claude Code finds a session only from the folder it was started in, so the command starts there: the
+// waypoint's launch folder, or the folder save ran in for a waypoint saved before launchDir or without one.
+function resumeCommand(waypoint) {
+  const { client } = waypoint;
   if (!client || typeof client !== "object" || !isText(client.session) || !Object.hasOwn(RESUME_COMMANDS, client.name)) return null;
   const command = RESUME_COMMANDS[client.name] + shellQuote(client.session);
-  return typeof cwd === "string" && cwd ? "cd " + shellQuote(cwd) + " && " + command : command;
+  const folder = isText(waypoint.launchDir) ? waypoint.launchDir : waypoint.cwd;
+  return isText(folder) ? "cd " + shellQuote(folder) + " && " + command : command;
 }
 
 function git(cwd, args) {
@@ -419,7 +454,7 @@ function describe(state, context, client) {
       ...latest,
       ...waypointSite,
       siteAvailable: waypointSiteAvailable,
-      resume: resumeCommand(latest.client, latest.cwd),
+      resume: resumeCommand(latest),
       fromOtherSession: Boolean(latest.client && latest.client.session && latest.client.session !== client.session),
     },
   };
@@ -593,7 +628,10 @@ function save(file, options, client) {
     job: options.job ? options.job.trim() : null,
     ...site,
     branch,
+    // The folder save ran in, and the one the session started in, which the resume command needs. The
+    // two differ when the session's shell has changed folders. launchDir is null when it isn't known.
     cwd: process.cwd(),
+    launchDir: options.launchDir ?? null,
     client,
   };
   state.waypoints.push(waypoint);
@@ -736,7 +774,10 @@ function main() {
   if (command === "goal") assertContextOption(options);
   if (command === "goal" && options.remove === undefined) options.goal = readGoalInput();
   const file = getStateFile();
-  const client = getClient(options);
+  const found = findClientProcess();
+  const client = getClient(options, found);
+  // Only a waypoint keeps the launch folder, so only save looks it up.
+  if (command === "save") options.launchDir = findLaunchDir(found, options["launch-dir"]);
   const writes = ["set", "save", "clear", "forget", "goal"].includes(command);
   const result = writes ? withLock(file, () => handlers[command](file, options, client)) : handlers[command](file, options, client);
   const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...result, notes: [...(result.notes || []), ...readNotes] };
