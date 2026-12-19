@@ -4,7 +4,7 @@ This repo has no automated eval runner, so scenarios are run by hand. These step
 
 In Codex, run a skill by typing `$` and its name, such as `$wp-context`. Codex has no `/` command for skills.
 
-Run every step in a normal terminal. Quit any open Codex session first, because Codex loads skills only when it starts.
+Run every step in a normal terminal. Quit any open Codex session first, because Codex loads skills only when it starts. If `WP_CONTEXT_FILE` was set in an earlier Codex session, the Codex daemon still holds it, so restart the daemon with `codex app-server daemon restart`.
 
 ## 1. Set up
 
