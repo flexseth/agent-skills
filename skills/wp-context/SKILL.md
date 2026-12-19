@@ -52,6 +52,7 @@ For these commands, run the script, report the result and any `notes`, and stop:
     - the saved contexts whose `path` or `sitePath` is this session's root, resolving symlinks;
     - saving the root as a context and putting the waypoint there, when there is a root and no saved context has it as its `path`. This runs `set` as in step 4 with `--inferred-from=prompt-user`, so say that it also makes the root the current context for other sessions;
     - the context whose `id` is `current` in `list`, named with its site, if it isn't offered yet;
+    - when no root is settled, the other saved contexts from `list`, named with their folder and site;
     - not saving.
   - Save on the context the user chose, with its `id`, `site` and `sitePath` from `list` or from `current` in the new `set` output, or save nothing if they chose not to. That context is this session's context from then on.
   - Tell the user which context the waypoint went on, from `context` in the output, with its site from `waypoint.site`: the context's own `site` can be another site that uses the same worktree. Add `--job=<what the work was>` when you know it.
