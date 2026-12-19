@@ -102,7 +102,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
 - **A site is missing from the list:** read `notes` for sources that could not be read, then scan its parent folder with `--roots=<folder>`.
 - **The current context is ignored:** its folder is no longer available. If a note says only the worktree is gone, offer its site. If it says the root is gone, ask where the site is now. Otherwise continue to step 3.
 - **`forget` matches several contexts:** it lists their ids. Ask which one, then ask for approval as in `forget` above before passing its id.
-- **The saved file is locked:** another session is writing to it. Run the command again. If it stays locked, a session may have stopped while writing: tell the user which lock file to delete.
+- **The saved file is locked:** another session is writing to it. Run the command again, once or twice, a few seconds apart. If it stays locked, a session may have stopped while writing: tell the user which lock file to delete, and never delete it yourself.
 - **`notes` says saved entries were skipped:** the file had incomplete entries, perhaps from a hand edit. Report the note; the rest still works.
 - **`notes` says the saved file was ignored:** tell the user, with the note, in any step that ran `show` or `list`, not only for the `show` command.
 - **A script is missing or fails:** first check that its path was built from this skill's folder, not the current folder. If it is still missing, tell the user which one. Without discovery, ask for a path. Without triage, do not save or write to the project.
