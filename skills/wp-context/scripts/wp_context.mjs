@@ -36,15 +36,22 @@ const ENVIRONMENTS = [
 // Only explicit choices are saved. A root found from the cwd or from memory is announced, not stored.
 const INFERRED_FROM = ["flag", "prompt-user"];
 
+// The command that reopens a session in each tool. --client takes the same names.
+const RESUME_COMMANDS = { "claude-code": "claude --resume ", codex: "codex resume " };
+const CLIENTS = Object.keys(RESUME_COMMANDS);
+
+// What the script can't always find itself: which tool runs it, its session, and the folder it started in.
+const CLIENT_OPTIONS = ["session", "client", "launch-dir"];
+
 const COMMANDS = {
-  show: ["session"],
-  list: ["session"],
+  show: [...CLIENT_OPTIONS],
+  list: [...CLIENT_OPTIONS],
   history: ["limit"],
-  set: ["path", "site", "environment", "inferred-from", "worktree", "session"],
-  save: ["note", "job", "context", "site", "site-path", "session"],
-  clear: ["session"],
-  forget: ["context", "session"],
-  goal: ["context", "remove", "session"],
+  set: ["path", "site", "environment", "inferred-from", "worktree", ...CLIENT_OPTIONS],
+  save: ["note", "job", "context", "site", "site-path", ...CLIENT_OPTIONS],
+  clear: [...CLIENT_OPTIONS],
+  forget: ["context", ...CLIENT_OPTIONS],
+  goal: ["context", "remove", ...CLIENT_OPTIONS],
 };
 
 const HELP = [
@@ -75,7 +82,14 @@ const HELP = [
   "            [--context=<id>]: without it, the goal goes on the current context.",
   "            --remove=yes removes the goal instead.",
   "",
-  "Every command but history takes --session=<id> when the session id isn't in the environment.",
+  "Every command but history takes these, for what the script can't find itself:",
+  "  --session=<id>         the session id, when it isn't in the environment.",
+  "  --client=<name>        the tool running the script, " + CLIENTS.join(" or ") + ", when no such process is found",
+  "                         above the script, as on Windows.",
+  "  --launch-dir=<folder>  the folder the session started in, when it can't be read from a claude process",
+  "                         above the script. A codex process's folder isn't read.",
+  "                         save keeps it with the waypoint, so the resume command starts there.",
+  "These commands report launchDir in their output: the folder the session started in, or null when it isn't known.",
   "",
   "State is stored in ~/.wp-agent-skills/contexts.json, or in the file named by WP_CONTEXT_FILE.",
   "",
@@ -118,8 +132,31 @@ function getStateFile() {
   return path.join(os.homedir(), ".wp-agent-skills", "contexts.json");
 }
 
-// The tool running this script: the nearest claude or codex process above it. A tool started from the
-// other inherits the other's session variable, so the variables alone can't tell which one is running.
+// The tools as ps shows them: the program, started from its bin link or as a native binary, or a
+// JavaScript runtime running the tool's bin link or its npm package's entry script.
+const CLIENT_PROGRAMS = { claude: "claude-code", codex: "codex" };
+const RUNTIMES = ["node", "bun"];
+const ENTRY_SCRIPTS = [
+  ["claude-code", /[\\/]@anthropic-ai[\\/]claude-code[\\/]cli\.js$/],
+  ["codex", /[\\/]@openai[\\/]codex[\\/]bin[\\/]codex\.js$/],
+];
+
+// The tool a process is, from its command line, or null. Only the program counts, so an editor or any
+// other program with a file named claude or codex among its arguments isn't taken for the tool.
+function clientOf(commandLine) {
+  const [program = "", script = ""] = commandLine.split(/\s+/);
+  const name = path.basename(program).toLowerCase();
+  if (Object.hasOwn(CLIENT_PROGRAMS, name)) return CLIENT_PROGRAMS[name];
+  if (!RUNTIMES.includes(name)) return null;
+  const scriptName = path.basename(script).toLowerCase();
+  if (Object.hasOwn(CLIENT_PROGRAMS, scriptName)) return CLIENT_PROGRAMS[scriptName];
+  const entry = ENTRY_SCRIPTS.find(([, pattern]) => pattern.test(script));
+  return entry ? entry[0] : null;
+}
+
+// The tool running this script, the nearest claude or codex process above it, and that process's id.
+// A tool started from the other inherits the other's session variable, so the variables alone can't tell
+// which one is running.
 function findClientProcess() {
   if (process.platform === "win32") return null;
   let pid = process.ppid;
@@ -127,31 +164,94 @@ function findClientProcess() {
     const result = spawnSync("ps", ["-o", "ppid=,args=", "-p", String(pid)], { encoding: "utf8", timeout: 2000 });
     const match = result.status === 0 ? result.stdout.trim().match(/^(\d+)\s+(.*)$/s) : null;
     if (!match) return null;
-    const words = match[2].split(/\s+/).slice(0, 2).map((word) => path.basename(word).toLowerCase());
-    if (words.includes("codex")) return "codex";
-    if (words.includes("claude")) return "claude-code";
+    const name = clientOf(match[2]);
+    if (name) return { name, pid };
     pid = Number(match[1]);
   }
   return null;
 }
 
-function getClient(sessionOption) {
+// A process found above the script names the tool. --client is used only when none is found, and comes
+// before the session variables because it is explicit.
+function getClient(options, found) {
   const ids = { codex: process.env.CODEX_THREAD_ID, "claude-code": process.env.CLAUDE_CODE_SESSION_ID };
-  // Without a process to go by, Codex first: a Codex started from Claude Code inherits CLAUDE_CODE_SESSION_ID.
-  const name = findClientProcess() ?? (ids.codex ? "codex" : ids["claude-code"] ? "claude-code" : null);
-  return { name, session: sessionOption || (name && ids[name]) || null };
+  // Without either, Codex first: a Codex started from Claude Code inherits CLAUDE_CODE_SESSION_ID.
+  const guess = ids.codex ? "codex" : ids["claude-code"] ? "claude-code" : null;
+  const name = found ? found.name : options.client ?? guess;
+  return { name, session: options.session || (name && ids[name]) || null };
+}
+
+// The folder a process runs in, or null. The claude process keeps the folder it was started in as its own,
+// even after its shell tool changes folders, and Claude Code finds a session again only from that folder.
+function processFolder(pid) {
+  let folder = null;
+  if (process.platform === "linux") {
+    try {
+      folder = fs.readlinkSync("/proc/" + pid + "/cwd");
+    } catch {
+      return null;
+    }
+  } else {
+    const result = spawnSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], { encoding: "utf8", timeout: 2000 });
+    const line = result.status === 0 ? result.stdout.split("\n").find((l) => l.startsWith("n")) : undefined;
+    folder = line ? line.slice(1) : null;
+  }
+  // lsof writes a character it can't print as an escape, and Linux adds " (deleted)" to a removed folder,
+  // so only a folder that exists as it was read is kept.
+  return folder && path.isAbsolute(folder) && existsDir(folder) ? folder : null;
+}
+
+// The folder the session started in: read from a claude process, or else taken from --launch-dir.
+// Only Claude Code's process has been seen to keep the folder it was started in. The Codex processes
+// seen on a Mac don't: the one the VS Code extension runs is in /, and an app-server daemon is in the
+// folder it was first started from, whichever session it serves.
+// The folder read from the process wins, so a --launch-dir it overrides is named in a note.
+function findLaunchDir(found, option, notes) {
+  const detected = found && found.name === "claude-code" ? processFolder(found.pid) : null;
+  const resolved = option === undefined ? null : path.resolve(expandHome(option));
+  const given = resolved && (realOrNull(resolved) || resolved);
+  if (detected && given && given !== detected) {
+    notes.push("--launch-dir gives " + given + ", but the " + found.name + " process running this script started in " + detected + ", so that folder is used.");
+  }
+  return detected || given;
+}
+
+// --client and --launch-dir stand in for what the script can't find, so a bad value is refused before
+// anything runs, rather than saved. That holds even when detection would override it.
+function assertClientOptions(options) {
+  if (options.client !== undefined) assertAllowed("client", options.client, CLIENTS);
+  const launchDir = options["launch-dir"];
+  if (launchDir === "") throw new Error("Missing a value for --launch-dir.");
+  if (launchDir !== undefined && !existsDir(path.resolve(expandHome(launchDir)))) {
+    throw new Error("--launch-dir is not an existing folder: " + launchDir);
+  }
 }
 
 function shellQuote(value) {
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 
-// Claude Code finds a session only from the folder it was started in, so the command starts there.
-function resumeCommand(client, cwd) {
-  const tools = { codex: "codex resume ", "claude-code": "claude --resume " };
-  if (!client || typeof client !== "object" || !isText(client.session) || !Object.hasOwn(tools, client.name)) return null;
-  const command = tools[client.name] + shellQuote(client.session);
-  return typeof cwd === "string" && cwd ? "cd " + shellQuote(cwd) + " && " + command : command;
+// A character that doesn't print can't be pasted into a shell as it is shown. The JSON output escapes a
+// control character and a terminal can act on one; a format character, such as a bidi override or a
+// zero-width space, reorders or hides text; and a line or paragraph separator can break the line.
+// \p{Cc} is the C0 and C1 controls and DEL, \p{Cf} the format characters, \p{Zl} and \p{Zp} the separators.
+const hasUnprintable = (value) => /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
+
+// Claude Code finds a session only from the folder it was started in, so the command starts there: the
+// waypoint's launch folder, or the folder save ran in for a waypoint saved before launchDir or without one.
+// No command is offered rather than a wrong one. A session id that starts with "-" would be read as an
+// option. A folder with a character that doesn't print gives no command rather than one without cd: run
+// from another folder, Claude Code wouldn't find the session, and Codex could reopen it to work in the
+// wrong folder.
+function resumeCommand(waypoint) {
+  const { client } = waypoint;
+  if (!client || typeof client !== "object" || !isText(client.session) || !Object.hasOwn(RESUME_COMMANDS, client.name)) return null;
+  if (client.session.startsWith("-") || hasUnprintable(client.session)) return null;
+  const command = RESUME_COMMANDS[client.name] + shellQuote(client.session);
+  const folder = isText(waypoint.launchDir) ? waypoint.launchDir : waypoint.cwd;
+  if (!isText(folder)) return command;
+  // Only a hand-edited file holds a folder that isn't absolute, and one such as "-P" would be read by cd as an option.
+  return hasUnprintable(folder) || !path.isAbsolute(folder) ? null : "cd " + shellQuote(folder) + " && " + command;
 }
 
 function git(cwd, args) {
@@ -401,7 +501,7 @@ function describe(state, context, client) {
       ...latest,
       ...waypointSite,
       siteAvailable: waypointSiteAvailable,
-      resume: resumeCommand(latest.client, latest.cwd),
+      resume: resumeCommand(latest),
       fromOtherSession: Boolean(latest.client && latest.client.session && latest.client.session !== client.session),
     },
   };
@@ -575,14 +675,21 @@ function save(file, options, client) {
     job: options.job ? options.job.trim() : null,
     ...site,
     branch,
+    // The folder save ran in, and the one the session started in, which the resume command needs. The
+    // two differ when the session's shell has changed folders. launchDir is null when it isn't known.
     cwd: process.cwd(),
+    launchDir: options.launchDir ?? null,
     client,
   };
   state.waypoints.push(waypoint);
   context.lastUsedAt = stamp;
   record(state, "save", context.id, client, site.site);
   writeState(file, state);
-  return { ...contextAndCurrent(state, context, client), waypoint, notes: [] };
+  const notes = waypoint.launchDir ? [] : [
+    "The folder this session started in isn't known, so a resume command for this waypoint starts in the folder save ran in, "
+    + waypoint.cwd + ". Pass --launch-dir=<folder> to set the folder the session started in.",
+  ];
+  return { ...contextAndCurrent(state, context, client), waypoint, notes };
 }
 
 function clear(file, options, client) {
@@ -714,13 +821,26 @@ function main() {
     throw new Error((command ? "Unknown command \"" + command + "\"" : "Missing a command") + ". Use " + names + ", or --help.");
   }
   const options = parseOptions(command, args);
+  assertClientOptions(options);
   if (command === "goal") assertContextOption(options);
   if (command === "goal" && options.remove === undefined) options.goal = readGoalInput();
   const file = getStateFile();
-  const client = getClient(options.session);
+  const found = findClientProcess();
+  const client = getClient(options, found);
+  // A process found above the script wins over --client and --launch-dir, so a value it overrides is
+  // named in a note rather than dropped without a word.
+  const overridden = [];
+  if (found && options.client !== undefined && options.client !== found.name) {
+    overridden.push("--client gives " + options.client + ", but the process running this script is " + found.name + ", so " + found.name + " is used.");
+  }
+  // Every command that takes --launch-dir reports the launch folder, so an agent can pass the option
+  // before a save needs it. save keeps it with the waypoint. It is kept out of client, which is stored.
+  if (COMMANDS[command].includes("launch-dir")) options.launchDir = findLaunchDir(found, options["launch-dir"], overridden);
+  const launch = options.launchDir === undefined ? {} : { launchDir: options.launchDir };
   const writes = ["set", "save", "clear", "forget", "goal"].includes(command);
   const result = writes ? withLock(file, () => handlers[command](file, options, client)) : handlers[command](file, options, client);
-  const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...result, notes: [...(result.notes || []), ...readNotes] };
+  const notes = [...(result.notes || []), ...overridden, ...readNotes];
+  const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...launch, ...result, notes };
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 }
 

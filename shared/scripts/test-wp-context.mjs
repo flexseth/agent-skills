@@ -1,9 +1,10 @@
 // Tests for skills/wp-context/scripts/wp_context.mjs: one case per Copilot finding on PR #12,
-// then the goal command, which stores the goal and requirements of the work on a context.
+// then the goal command, which stores the goal and requirements of the work on a context,
+// then what a waypoint records to resume its session: the tool, the session and its launch folder.
 // Each case runs the real script with HOME and WP_CONTEXT_FILE in a new temporary folder.
 // Run with: node --test shared/scripts/test-wp-context.mjs
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -34,6 +35,19 @@ function runIn(box, cwd, ...args) {
   const result = spawnSync(process.execPath, [SCRIPT, ...args], { env: box.env, encoding: "utf8", cwd });
   return { status: result.status, stderr: result.stderr, json: result.status === 0 ? JSON.parse(result.stdout) : null };
 }
+
+// The script finds the tool running it by asking ps about the processes above it, one at a time, with
+// "ps -o ppid=,args= -p <pid>". A fake ps first on PATH makes a case run the same inside Claude Code,
+// which is a real parent, and on CI, which has none.
+function fakePs(box, script) {
+  const bin = path.join(box.home, "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\n" + script + "\n", { mode: 0o755 });
+  box.env = { ...box.env, PATH: bin + path.delimiter + box.env.PATH };
+  return box;
+}
+
+const NO_PROCESS = "exit 1";
 
 function makeSite(box, name) {
   const folder = path.join(box.home, "sites", name);
@@ -236,7 +250,8 @@ test("review 2, finding 1: a 0.1.0 file with an object as current is refused and
 });
 
 test("review 2, finding 5: a waypoint's client with a bad session or name gives no resume command", () => {
-  const box = sandbox();
+  // Without a tool process, the waypoint has no launch folder, so the command starts in its cwd.
+  const box = fakePs(sandbox(), NO_PROCESS);
   const id = select(box, "alpha");
   const saved = run(box, "save", "--context=" + id, "--note=x");
   assert.equal(saved.status, 0, saved.stderr);
@@ -682,4 +697,323 @@ test("goal: reads stdin from a pipe whose writer is slow", () => {
   const json = JSON.parse(result.stdout);
   assert.equal(json.context.id, id);
   assert.equal(json.context.goal.text, GOAL.text);
+});
+
+// Every process the script asks about is the given pid's child, and that pid is claude.
+const claudeAt = (pid) => 'if [ "$4" = "' + pid + '" ]; then echo "1 claude"; else echo "' + pid + ' sh"; fi';
+
+// A process that runs in a folder, standing in for the claude process a session was started from.
+function processIn(folder) {
+  return spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { cwd: folder, stdio: "ignore" });
+}
+
+// The script reads a process's folder for real: from /proc on Linux, or with lsof elsewhere.
+function folderLookupSkip() {
+  if (process.platform === "linux") return fs.existsSync("/proc/self/cwd") ? false : "/proc is not mounted";
+  const result = spawnSync("lsof", ["-a", "-p", String(process.pid), "-d", "cwd", "-Fn"], { encoding: "utf8" });
+  return result.status === 0 && /^n\//m.test(result.stdout) ? false : "lsof can't read a process's folder here";
+}
+
+// Changes the first saved waypoint in the file, as an older version or a hand edit could have left it.
+function changeWaypoint(box, change) {
+  const state = JSON.parse(fs.readFileSync(box.file, "utf8"));
+  change(state.waypoints[0]);
+  fs.writeFileSync(box.file, JSON.stringify(state));
+}
+
+test("client: --client names the tool when no process is found, so the waypoint gets a resume command", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const id = select(box, "alpha");
+  // A session id alone has no tool to resume it with.
+  const unnamed = run(box, "save", "--context=" + id, "--note=x", "--session=abc");
+  assert.equal(unnamed.status, 0, unnamed.stderr);
+  assert.deepEqual(unnamed.json.client, { name: null, session: "abc" });
+  assert.equal(unnamed.json.context.latestWaypoint.resume, null);
+  const named = run(box, "save", "--context=" + id, "--note=y", "--session=abc", "--client=codex");
+  assert.equal(named.status, 0, named.stderr);
+  assert.deepEqual(named.json.client, { name: "codex", session: "abc" });
+  assert.deepEqual(named.json.waypoint.client, { name: "codex", session: "abc" });
+  const resume = "cd '" + box.home + "' && codex resume 'abc'";
+  assert.equal(named.json.context.latestWaypoint.resume, resume);
+  assert.equal(run(box, "show").json.current.latestWaypoint.resume, resume);
+});
+
+test("client: --client comes before the session variables, and takes its session id from its own", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  box.env = { ...box.env, CODEX_THREAD_ID: "codex-1", CLAUDE_CODE_SESSION_ID: "claude-1" };
+  assert.deepEqual(run(box, "show").json.client, { name: "codex", session: "codex-1" });
+  assert.deepEqual(run(box, "show", "--client=claude-code").json.client, { name: "claude-code", session: "claude-1" });
+  assert.deepEqual(run(box, "show", "--client=claude-code", "--session=abc").json.client, { name: "claude-code", session: "abc" });
+});
+
+test("client: a tool process found above the script wins over --client", () => {
+  const box = fakePs(sandbox(), 'echo "1 claude"');
+  const shown = run(box, "show", "--client=codex", "--session=abc");
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.deepEqual(shown.json.client, { name: "claude-code", session: "abc" });
+  assert.ok(shown.json.notes.includes("--client gives codex, but the process running this script is claude-code, so claude-code is used."), shown.json.notes.join("\n"));
+  const same = run(box, "show", "--client=claude-code");
+  assert.ok(!same.json.notes.some((note) => note.startsWith("--client")), same.json.notes.join("\n"));
+});
+
+test("client: only the program is the tool, not a file named claude or codex among its arguments", () => {
+  const cases = [
+    ["vim /Users/x/notes/codex", null],
+    ["code /Users/x/claude", null],
+    ["less claude", null],
+    ["node /Users/x/notes/codex.js", null],
+    ["node /Users/x/claude-notes/cli.js", null],
+    ["claude --resume", "claude-code"],
+    ["/Users/x/.local/bin/claude", "claude-code"],
+    ["/Users/x/.codex/packages/standalone/current/bin/codex exec", "codex"],
+    ["node /usr/local/bin/codex", "codex"],
+    ["/usr/local/bin/node /usr/local/lib/node_modules/@openai/codex/bin/codex.js", "codex"],
+    ["node /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js --resume", "claude-code"],
+    ["bun /Users/x/.bun/bin/claude", "claude-code"],
+  ];
+  for (const [commandLine, name] of cases) {
+    const box = fakePs(sandbox(), 'echo "1 ' + commandLine + '"');
+    const shown = run(box, "show");
+    assert.equal(shown.status, 0, shown.stderr);
+    assert.equal(shown.json.client.name, name, commandLine);
+  }
+  // An editor between the script and the tool is passed over, and the tool above it is found.
+  const box = fakePs(sandbox(), 'if [ "$4" = 100 ]; then echo "1 claude"; else echo "100 vim /Users/x/notes/codex"; fi');
+  assert.equal(run(box, "show").json.client.name, "claude-code");
+});
+
+test("client: an unknown --client, or a --launch-dir that is empty or not a folder, is refused and changes nothing", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const site = makeSite(box, "alpha");
+  const first = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--client=nonsense");
+  assert.equal(first.status, 1);
+  assert.match(first.stderr, /Unknown --client value "nonsense"\. Use one of: claude-code, codex\./);
+  assert.ok(!fs.existsSync(box.file));
+  const id = select(box, "alpha");
+  const before = fs.readFileSync(box.file, "utf8");
+  const file = path.join(box.home, "a-file");
+  fs.writeFileSync(file, "");
+  const cases = [
+    ["--client=nonsense", /Use one of: claude-code, codex\./],
+    ["--client=", /Use one of/],
+    ["--launch-dir=", /Missing a value for --launch-dir/],
+    ["--launch-dir=gone/folder", /^wp_context: --launch-dir is not an existing folder: gone\/folder\n$/],
+    ["--launch-dir=~/gone", /--launch-dir is not an existing folder: ~\/gone/],
+    ["--launch-dir=" + file, /--launch-dir is not an existing folder: /],
+  ];
+  for (const [option, message] of cases) {
+    const saved = run(box, "save", "--context=" + id, "--note=x", option);
+    assert.equal(saved.status, 1, option);
+    assert.match(saved.stderr, message);
+    assert.equal(fs.readFileSync(box.file, "utf8"), before);
+  }
+  // Also when a tool process is found, whose folder would win.
+  fakePs(box, 'echo "1 claude"');
+  const detected = run(box, "save", "--context=" + id, "--note=x", "--launch-dir=gone/folder");
+  assert.equal(detected.status, 1);
+  assert.match(detected.stderr, /--launch-dir is not an existing folder/);
+  assert.equal(fs.readFileSync(box.file, "utf8"), before);
+});
+
+test("launch folder: save reads it from the tool's process, not the folder save runs in", { skip: folderLookupSkip() }, () => {
+  const box = sandbox();
+  const launch = path.join(box.home, "launch");
+  const elsewhere = path.join(box.home, "elsewhere");
+  for (const folder of [launch, elsewhere]) fs.mkdirSync(folder);
+  const tool = processIn(launch);
+  try {
+    fakePs(box, claudeAt(tool.pid));
+    const id = select(box, "alpha");
+    // Reported before a save needs it.
+    assert.equal(runIn(box, elsewhere, "show").json.launchDir, launch);
+    const saved = runIn(box, elsewhere, "save", "--context=" + id, "--note=x", "--session=abc");
+    assert.equal(saved.status, 0, saved.stderr);
+    assert.deepEqual(saved.json.client, { name: "claude-code", session: "abc" });
+    assert.equal(saved.json.launchDir, launch);
+    assert.deepEqual(saved.json.notes, []);
+    assert.equal(saved.json.waypoint.launchDir, launch);
+    assert.equal(saved.json.waypoint.cwd, elsewhere);
+    assert.equal(saved.json.context.latestWaypoint.resume, "cd '" + launch + "' && claude --resume 'abc'");
+    // The folder read from the process wins over --launch-dir, and a note names both.
+    const given = runIn(box, elsewhere, "save", "--context=" + id, "--note=y", "--session=abc", "--launch-dir=" + elsewhere);
+    assert.equal(given.status, 0, given.stderr);
+    assert.equal(given.json.launchDir, launch);
+    assert.equal(given.json.waypoint.launchDir, launch);
+    assert.deepEqual(given.json.notes, ["--launch-dir gives " + elsewhere + ", but the claude-code process running this script started in " + launch + ", so that folder is used."]);
+    const same = runIn(box, elsewhere, "show", "--launch-dir=" + launch);
+    assert.ok(!same.json.notes.some((note) => note.startsWith("--launch-dir")), same.json.notes.join("\n"));
+  } finally {
+    tool.kill();
+  }
+});
+
+test("launch folder: a codex process's folder isn't read, so --launch-dir gives it", () => {
+  // The fake codex is the test's own process, whose folder could be read.
+  const box = fakePs(sandbox(), 'echo "1 codex"');
+  const launch = path.join(box.home, "launch");
+  fs.mkdirSync(launch);
+  const shown = run(box, "show");
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.equal(shown.json.client.name, "codex");
+  assert.equal(shown.json.launchDir, null);
+  const given = run(box, "show", "--launch-dir=" + launch);
+  assert.equal(given.json.launchDir, launch);
+  assert.ok(!given.json.notes.some((note) => note.startsWith("--launch-dir")), given.json.notes.join("\n"));
+});
+
+test("launch folder: --launch-dir is kept when no process is found or its folder can't be read", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const id = select(box, "alpha");
+  const launch = path.join(box.home, "launch");
+  fs.mkdirSync(launch);
+  fs.symlinkSync(launch, path.join(box.home, "link"));
+  const save = (...args) => {
+    const result = run(box, "save", "--context=" + id, "--note=x", "--session=abc", ...args);
+    assert.equal(result.status, 0, result.stderr);
+    return result.json;
+  };
+  // Without a process or --launch-dir, the folder isn't known.
+  assert.equal(save("--client=claude-code").waypoint.launchDir, null);
+  // ~ is expanded and links are resolved, as for the other folders.
+  const linked = save("--client=claude-code", "--launch-dir=~/link");
+  assert.equal(linked.waypoint.launchDir, launch);
+  assert.equal(linked.waypoint.cwd, box.home);
+  assert.equal(linked.context.latestWaypoint.resume, "cd '" + launch + "' && claude --resume 'abc'");
+  // A relative folder is resolved from the folder save ran in.
+  assert.equal(save("--client=claude-code", "--launch-dir=launch").waypoint.launchDir, launch);
+  // A tool process whose folder can't be read, because it has exited.
+  fakePs(box, claudeAt(spawnSync(process.execPath, ["-e", ""]).pid));
+  const unread = save("--launch-dir=~/link");
+  assert.equal(unread.client.name, "claude-code");
+  assert.equal(unread.waypoint.launchDir, launch);
+});
+
+test("launch folder: a waypoint without one still resumes from its cwd", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const id = select(box, "alpha");
+  fs.mkdirSync(path.join(box.home, "launch"));
+  const saved = run(box, "save", "--context=" + id, "--note=x", "--client=claude-code", "--session=abc", "--launch-dir=" + path.join(box.home, "launch"));
+  assert.equal(saved.status, 0, saved.stderr);
+  const fromCwd = "cd '" + box.home + "' && claude --resume 'abc'";
+  // Saved before launchDir was recorded, or with a value that isn't a folder.
+  for (const change of [(w) => delete w.launchDir, (w) => { w.launchDir = ""; }, (w) => { w.launchDir = 42; }]) {
+    changeWaypoint(box, change);
+    assert.equal(run(box, "show").json.current.latestWaypoint.resume, fromCwd);
+  }
+});
+
+test("launch folder: every command but history reports it, as --launch-dir gives it or as null", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const site = makeSite(box, "alpha");
+  const launch = path.join(box.home, "launch");
+  fs.mkdirSync(launch);
+  const commands = [
+    ["set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag"],
+    ["show"], ["list"], ["save", "--note=x"], ["goal"], ["clear"],
+    // forget removes the context, so the next round starts again with set.
+    ["forget", "--context=alpha"],
+  ];
+  for (const [given, expected] of [[[], null], [["--launch-dir=" + launch], launch]]) {
+    for (const args of commands) {
+      const result = args[0] === "goal" ? runWithInput(box, JSON.stringify(GOAL), ...args, ...given) : run(box, ...args, ...given);
+      assert.equal(result.status, 0, args[0] + ": " + result.stderr);
+      assert.equal(result.json.launchDir, expected, args[0]);
+    }
+  }
+  const history = run(box, "history");
+  assert.equal(history.status, 0, history.stderr);
+  assert.ok(!("launchDir" in history.json));
+  assert.equal(run(box, "history", "--launch-dir=" + launch).status, 1);
+});
+
+test("launch folder: with a session variable but no process, as on Windows, save says it isn't known", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  box.env = { ...box.env, CLAUDE_CODE_SESSION_ID: "abc" };
+  const launch = path.join(box.home, "launch");
+  const elsewhere = path.join(box.home, "elsewhere");
+  for (const folder of [launch, elsewhere]) fs.mkdirSync(folder);
+  const id = select(box, "alpha");
+  // The client is named from the variable, so only launchDir shows what is missing.
+  const shown = run(box, "show");
+  assert.deepEqual(shown.json.client, { name: "claude-code", session: "abc" });
+  assert.equal(shown.json.launchDir, null);
+  const unknown = runIn(box, elsewhere, "save", "--context=" + id, "--note=x");
+  assert.equal(unknown.status, 0, unknown.stderr);
+  assert.equal(unknown.json.launchDir, null);
+  assert.equal(unknown.json.waypoint.launchDir, null);
+  assert.deepEqual(unknown.json.notes, [
+    "The folder this session started in isn't known, so a resume command for this waypoint starts in the folder save ran in, "
+    + elsewhere + ". Pass --launch-dir=<folder> to set the folder the session started in.",
+  ]);
+  assert.equal(unknown.json.context.latestWaypoint.resume, "cd '" + elsewhere + "' && claude --resume 'abc'");
+  const known = runIn(box, elsewhere, "save", "--context=" + id, "--note=y", "--launch-dir=" + launch);
+  assert.equal(known.status, 0, known.stderr);
+  assert.equal(known.json.launchDir, launch);
+  assert.equal(known.json.waypoint.launchDir, launch);
+  assert.deepEqual(known.json.notes, []);
+  assert.equal(known.json.context.latestWaypoint.resume, "cd '" + launch + "' && claude --resume 'abc'");
+});
+
+test("resume: a session id that starts with - or holds a character that doesn't print, or a folder with one, gives no command", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const id = select(box, "alpha");
+  const saved = run(box, "save", "--context=" + id, "--note=x");
+  assert.equal(saved.status, 0, saved.stderr);
+  const cases = [
+    [{ name: "claude-code", session: "-p" }, "/tmp/site", null],
+    [{ name: "codex", session: "--help" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\ndef" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\u001b[2Jdef" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\u009bdef" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\u202edef" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\u200bdef" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\u2028def" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\nb", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\rb", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\u007fb", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\u202eb", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\u200bb", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\u2028b", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\u2029b", null],
+    [{ name: "claude-code", session: "abc" }, "-P", null],
+    [{ name: "claude-code", session: "abc" }, "site", null],
+    [{ name: "claude-code", session: "a-b" }, "/tmp/site", "cd '/tmp/site' && claude --resume 'a-b'"],
+  ];
+  for (const [client, launchDir, resume] of cases) {
+    changeWaypoint(box, (w) => Object.assign(w, { client, launchDir }));
+    assert.equal(run(box, "show").json.current.latestWaypoint.resume, resume, JSON.stringify([client, launchDir]));
+  }
+  // A control character in the cwd counts too, when there is no launch folder.
+  changeWaypoint(box, (w) => Object.assign(w, { client: { name: "claude-code", session: "abc" }, launchDir: null, cwd: "/tmp/a\tb" }));
+  assert.equal(run(box, "show").json.current.latestWaypoint.resume, null);
+});
+
+// The shells a user may paste the resume command into, among those installed.
+const SHELLS = ["sh", "bash", "zsh"].filter((shell) => spawnSync(shell, ["-c", "true"]).status === 0);
+
+test("resume: the command passes the folder and session id unchanged in " + SHELLS.join(", "), () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const id = select(box, "alpha");
+  const saved = run(box, "save", "--context=" + id, "--note=x");
+  assert.equal(saved.status, 0, saved.stderr);
+  // cd and the tools are replaced by functions that print their arguments, so nothing is run.
+  const fakes = "say() { printf '%s' \"$1\"; shift; for a in \"$@\"; do printf ' [%s]' \"$a\"; done; printf '\\n'; }; "
+    + "cd() { say cd \"$@\"; }; claude() { say claude \"$@\"; }; codex() { say codex \"$@\"; }; ";
+  const folder = "/tmp/O'Brien's site $(touch made-by-substitution) `touch made-by-backticks` \\ \"x\" * ~";
+  const cases = [
+    [{ name: "claude-code", session: "it's $HOME" }, "claude [--resume] [it's $HOME]"],
+    [{ name: "codex", session: "a b; touch made-by-semicolon" }, "codex [resume] [a b; touch made-by-semicolon]"],
+  ];
+  for (const [client, toolLine] of cases) {
+    changeWaypoint(box, (w) => Object.assign(w, { client, launchDir: folder }));
+    const resume = run(box, "show").json.current.latestWaypoint.resume;
+    for (const shell of SHELLS) {
+      // zsh -f and a bare environment keep the user's startup files out.
+      const args = shell === "zsh" ? ["-f", "-c", fakes + resume] : ["-c", fakes + resume];
+      const result = spawnSync(shell, args, { cwd: box.home, env: { PATH: process.env.PATH, HOME: box.home }, encoding: "utf8" });
+      assert.equal(result.status, 0, shell + ": " + result.stderr);
+      assert.equal(result.stdout, "cd [" + folder + "]\n" + toolLine + "\n", shell);
+    }
+  }
+  assert.deepEqual(fs.readdirSync(box.home).filter((name) => name.startsWith("made-by")), []);
 });
