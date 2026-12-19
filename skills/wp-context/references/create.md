@@ -53,7 +53,7 @@ The `Root`, `Detected`, `Tooling` and `Branch` lines are never stored. Triage de
 Pass the goal as JSON on stdin, with `--context=<id>` for the context of the root in use. Never save a goal on a context for another site.
 
 - When this session selected the root with `set` in step 4 or 5, use the latest `current.id` from that output.
-- When the root came from step 2 and this session did not select it with `set`: if step 2 took the root from the current context, use `current.id` from `show`. If it took the root from the enclosing folder, use `current.id` only when its `path` is that root. Otherwise, either run `set` as in step 4 with `--inferred-from=prompt-user` and use the new `current.id`, saying first that saving the goal also saves the site as a context, or take the `id` from `list` of the context whose `path` is that root.
+- When the root came from step 2 and this session did not select it with `set`: if step 2 took the root from the current context, use the `current.id` this session kept from `show` in step 2, not one from a later `show`: another session may have switched the current context since. If it took the root from the enclosing folder, use `current.id` only when its `path` is that root. Otherwise, either run `set` as in step 4 with `--inferred-from=prompt-user` and use the new `current.id`, saying first that saving the goal also saves the site as a context, or take the `id` from `list` of the context whose `path` is that root.
 
 Quote the heredoc marker, so the shell leaves the text as it is:
 
