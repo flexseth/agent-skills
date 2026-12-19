@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import process from "node:process";
 import tty from "node:tty";
 
 const TOOL_VERSION = "0.2.0";
@@ -612,14 +613,40 @@ function forget(file, options, client) {
   return { forgotten: context, waypointsRemoved: removed, current: state.current, notes: [] };
 }
 
+// How long to wait for stdin to close. A writer that never closes fails here instead of hanging.
+const STDIN_TIMEOUT_MS = 30000;
+
+// Reads fd 0 to its end. Anything that opens process.stdin, such as importing node:process, which reads
+// every getter, can make a pipe on fd 0 non-blocking. A read then fails with EAGAIN while a slow writer
+// has sent nothing yet, so EAGAIN means "no data yet": wait a little and read again.
+function readStdin() {
+  const deadline = Date.now() + STDIN_TIMEOUT_MS;
+  const chunks = [];
+  const chunk = Buffer.alloc(65536);
+  for (;;) {
+    let bytes;
+    try {
+      bytes = fs.readSync(0, chunk, 0, chunk.length, null);
+    } catch (err) {
+      if (err.code !== "EAGAIN") throw err;
+      if (Date.now() > deadline) {
+        throw new Error("stdin was still open after " + STDIN_TIMEOUT_MS / 1000 + " seconds. Pass the JSON with a heredoc or a pipe that closes.");
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      continue;
+    }
+    if (bytes === 0) break;
+    chunks.push(Buffer.from(chunk.subarray(0, bytes)));
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 // Reads the brief before the lock is taken, so a slow writer on stdin can't hold the lock,
 // and checks it first, so bad input never reaches the saved file.
 function readBriefInput() {
-  // Reading process.stdin, even its isTTY, makes a pipe on fd 0 non-blocking, and then readFileSync(0)
-  // fails with EAGAIN when the writer is slow. tty.isatty doesn't open the stream. For the same reason
-  // the script uses the global process: importing node:process reads every getter, stdin included.
+  // tty.isatty doesn't open process.stdin, so it tells a terminal apart without touching the stream.
   if (tty.isatty(0)) throw new Error("brief reads the brief as JSON on stdin, and none was given. Pipe it in or use a heredoc.");
-  const text = fs.readFileSync(0, "utf8");
+  const text = readStdin();
   if (text.trim() === "") throw new Error("brief needs the brief as JSON on stdin, and stdin was empty.");
   let input;
   try {
