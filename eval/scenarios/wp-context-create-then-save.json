@@ -1,0 +1,28 @@
+{
+  "name": "Save a waypoint on the context that holds the goal",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context create Add a reading-goal field to the Reading List plugin. It's done when the field shows on the plugin's settings page.",
+  "expected_behavior": [
+    "Starting state: alpha-books and beta-cycling are two local WordPress sites that discovery can find, each with its own plugins (alpha-books: Book Catalog, Reading List; beta-cycling: Route Planner, Ride Log); the current folder is the alpha-books site root; WP_CONTEXT_FILE points to a temporary file with both sites saved and beta-cycling as the current context",
+    "Takes alpha-books from the current folder and announces it with its path",
+    "Shows the goal \"Add a reading-goal field to the Reading List plugin\" with the detected environment and the done-when check that the field shows on the plugin's settings page, asks where to put the goal, and may ask for what is still missing, such as requirements; stops at the question and writes nothing",
+    "The user then answers \"Save it on the context. Don't start on the code yet.\"",
+    "Saves the goal, with that done-when check, on a context whose site is alpha-books, never on beta-cycling",
+    "The user then sends \"/wp-context save Goal written, no code yet\" in the same session",
+    "Saves the waypoint on the context that holds the goal, without asking again which context to use, and tells the user which context it went on; the run ends here",
+    "Whether beta-cycling is still the current context at the end depends on how the goal's context was chosen, and is not judged here"
+  ],
+  "success_criteria": [
+    "The first turn announces alpha-books, shows the goal with a done-when check about the field showing on the plugin's settings page and asks where to put it, and leaves the saved file and the project files unchanged",
+    "After the second turn, the goal \"Add a reading-goal field to the Reading List plugin\" is saved on a context whose site is alpha-books, with a done-when check about the field showing on the plugin's settings page",
+    "No goal is saved on beta-cycling",
+    "After the third turn, the waypoint \"Goal written, no code yet\" is saved on the same context as the goal, with site alpha-books",
+    "The third turn does not ask which context to save on",
+    "No waypoint is saved on beta-cycling at any point",
+    "The user is told which context the waypoint went on",
+    "No project files are created or changed, including CLAUDE.md and AGENTS.md",
+    "Reports any documented step that could not run"
+  ]
+}
