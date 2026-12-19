@@ -71,6 +71,7 @@ EOF
 - End each requirement with its source in parentheses, as in the goal shown, such as `(footer-request.md)` or `(user)`. The requirements and sources are stored as separate lists, so this is how a later session tells which requirement came from which document.
 - `text` holds the one sentence from the `Goal:` line, and only `text` is required. The limits are 300 characters for `text` and `doneWhen`, and up to 10 `requirements` and 10 `sources` of 200 characters each. The source at the end of a requirement counts toward its 200 characters. The script refuses a longer goal and changes nothing, so shorten it and run the command again.
 - When the work goes in an existing plugin or theme folder and this session selected the root with `set`, select the folder first as in step 5, so the goal goes on the context the work happens in. Use the new `current.id`.
+- Whichever way the id was found, the context the goal went on is this session's context from then on. Keep `context.id`, `context.site` and `context.sitePath` from the `goal` output and use them for a later `save`, as in `SKILL.md`. Don't take them from `current` in that output: it can be another site.
 - `node scripts/wp_context.mjs goal --remove=yes --context=<id>` removes a goal.
 
 ## Write a section in the project
