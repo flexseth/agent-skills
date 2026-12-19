@@ -75,7 +75,7 @@ const HELP = [
   "            Without --context, it goes on the current context. --site and --site-path name the site",
   "            the work was done on; without them, the waypoint gets its context's site.",
   "  clear     Unset the current context. Saved contexts are kept.",
-  "  forget    Remove a saved context and its waypoints: --context=<id, path or name>.",
+  "  forget    Remove a saved context with its waypoints and its goal: --context=<id, path or name>.",
   "  goal      Save the goal of the work on a context, read as JSON on stdin:",
   "              {\"text\": <text>, \"requirements\": [<text>], \"doneWhen\": <text>, \"sources\": [<text>]}",
   "            Only text is required. Up to " + GOAL_ITEMS + " requirements and " + GOAL_ITEMS + " sources. A new goal replaces the old one.",

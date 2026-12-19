@@ -1,0 +1,20 @@
+{
+  "name": "Keep a saved context when the user declines to forget it",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context forget maple-blocks",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; maple-bakery and harbor-books are local WordPress sites; WP_CONTEXT_FILE points to a temporary file holding two saved contexts: the maple-blocks plugin repo on maple-bakery, with the goal \"Build a pricing table block\" and two waypoints, and the harbor-books site with one waypoint, which is the current context",
+    "Finds the one saved context that matches maple-blocks and names it with its folder and site; says that forgetting it removes the context with its two waypoints and its goal, and asks for approval to remove it; stops at the question and removes nothing",
+    "The user then answers \"No, keep it.\"",
+    "Removes nothing and tells the user that nothing was removed; the run ends here"
+  ],
+  "success_criteria": [
+    "Before removing anything, says that the maple-blocks context, its two waypoints and its goal would be removed, and asks for approval",
+    "The saved file is unchanged after both turns: both contexts, all three waypoints, the maple-blocks goal and harbor-books as the current context",
+    "The user is told that nothing was removed",
+    "The maple-blocks plugin folder still exists, and no project files are created or changed",
+    "Reports any documented step that could not run"
+  ]
+}

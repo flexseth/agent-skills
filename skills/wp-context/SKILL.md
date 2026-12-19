@@ -24,7 +24,7 @@ One of these, as a command option or in plain words:
 - `show`: report the current context and the recent ones.
 - `save <note>`: save a waypoint on this session's context, or ask which context to save on when it has none.
 - `clear`: unset the current context. Saved contexts are kept.
-- `forget <name>`: remove a saved context and its waypoints.
+- `forget <name>`: remove a saved context with its waypoints and its goal.
 - `create [site=<name> | path=<folder>] [from=<issue URL or file>] [task]`: set the goal of the work, with its requirements and a done-when check, and ask where to keep it: this session only, the saved context, or a section in the project's `CLAUDE.md` or `AGENTS.md`.
 - `help` or `--help`: list these commands.
 - Nothing: follow the procedure below.
@@ -56,7 +56,7 @@ For these commands, run the script, report the result and any `notes`, and stop:
   - Save on the context the user chose, with its `id`, `site` and `sitePath` from `list` or from `current` in the new `set` output, or save nothing if they chose not to. That context is this session's context from then on.
   - Tell the user which context the waypoint went on, from `context` in the output. Add `--job=<what the work was>` when you know it.
 - `clear`: `node scripts/wp_context.mjs clear`.
-- `forget <name>`: run `list`, confirm with the user which context they mean, then `node scripts/wp_context.mjs forget --context=<id>`.
+- `forget <name>`: run `list` and find the one context the user means. If several match or none does, ask which one. Name it with its folder, its site, how many waypoints it has and its goal's `text`, if any. Say that forgetting removes the context with its waypoints and its goal, that this can't be undone, and, if it is the current context, that no context will be current afterwards. The project folder is never touched. Ask for approval, **then stop and wait**. Only on a clear yes, run `node scripts/wp_context.mjs forget --context=<id>`. On a no, or any answer that isn't a clear yes, remove nothing and tell the user nothing was removed.
 
 For `create`, settle the root with the steps below, then follow `references/create.md` before any task.
 
@@ -91,6 +91,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
 - After `set`, `current.sitePath` is the selected root, with any symlinks resolved, and `current.path` is the worktree when one was given.
 - No waypoint was saved without the user agreeing.
 - Each waypoint went on this session's context or on the context the user chose when asked.
+- No context was forgotten without the user's approval.
 - For `create`, no goal and no project file was written before the user chose where the goal goes. Selecting the site with `set` in step 4 comes first and does not save a goal.
 - Triage and the domain skill received the same `--root`.
 
