@@ -54,7 +54,7 @@ For these commands, run the script, report the result and any `notes`, and stop:
     - the context whose `id` is `current` in `list`, named with its site, if it isn't offered yet;
     - not saving.
   - Save on the context the user chose, with its `id`, `site` and `sitePath` from `list` or from `current` in the new `set` output, or save nothing if they chose not to. That context is this session's context from then on.
-  - Tell the user which context the waypoint went on, from `context` in the output. Add `--job=<what the work was>` when you know it.
+  - Tell the user which context the waypoint went on, from `context` in the output, with its site from `waypoint.site`: the context's own `site` can be another site that uses the same worktree. Add `--job=<what the work was>` when you know it.
 - `clear`: `node scripts/wp_context.mjs clear`.
 - `forget <name>`: run `list` and find the one context the user means. If several match or none does, ask which one. An answer to that question is not approval. Name it with its folder, its site, how many waypoints it has and its goal's `text`, if any. Say that forgetting removes the context with its waypoints and its goal, that this can't be undone, and, if it is the current context, that no context will be current afterwards. The project folder is never touched. Ask for approval, **then stop and wait**. Only on a clear yes, run `node scripts/wp_context.mjs forget --context=<id>`. On a no, or any answer that isn't a clear yes, remove nothing and tell the user nothing was removed.
 
