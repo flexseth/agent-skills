@@ -26,6 +26,51 @@ function existsDir(p) {
   return Boolean(st && st.isDirectory());
 }
 
+function isReadableFile(p) {
+  try {
+    fs.accessSync(p, fs.constants.R_OK);
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// Reads a theme header as WordPress does: from the first 8 KB, in any comment style.
+function readHeader(filePath, header) {
+  let contents;
+  try {
+    const fd = fs.openSync(filePath, "r");
+    try {
+      const buf = Buffer.alloc(8 * 1024);
+      contents = buf.toString("utf8", 0, fs.readSync(fd, buf, 0, buf.length, 0));
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return null;
+  }
+  const match = contents
+    .replace(/\r/g, "\n")
+    .match(new RegExp(`^(?:[ \\t]*<\\?php)?[ \\t/*#@]*${header}:(.*)$`, "im"));
+  return match?.[1].replace(/\s*(?:\*\/|\?>).*/, "").trim() || null;
+}
+
+// True when WordPress would call the theme in this folder a block theme, as WP_Theme::is_block_theme() does: it has
+// templates/index.html, or the older block-templates/index.html. Each file is looked for as WP_Theme::get_file_path()
+// does: in the theme's own folder, and when it is not there, in the parent theme folder beside it that the Template
+// header of its style.css names. theme.json, parts/ and other files in templates/ play no part. WordPress looks only
+// one level up, so a theme that names itself, or a loop of Template headers, ends here.
+// The same function is in wp-project-triage/scripts/detect_wp_project.mjs.
+function isBlockThemeFolder(dir) {
+  const template = readHeader(path.join(dir, "style.css"), "Template");
+  const parent =
+    template && template !== "." && template !== ".." && !/[\\/]/.test(template) ? path.join(path.dirname(dir), template) : dir;
+  return ["templates/index.html", "block-templates/index.html"].some((file) => {
+    const own = path.join(dir, file);
+    return isReadableFile(parent === dir || fs.existsSync(own) ? own : path.join(parent, file));
+  });
+}
+
 function readJsonSafe(p) {
   try {
     return JSON.parse(fs.readFileSync(p, "utf8"));
@@ -89,7 +134,7 @@ function summarizeTheme(repoRoot, themeJsonPath) {
     hasParts,
     hasPatterns: existsDir(patternsDir),
     hasStyles: existsDir(stylesDir),
-    isBlockTheme: hasTemplates || hasParts,
+    isBlockTheme: isBlockThemeFolder(path.join(repoRoot, rootDir)),
   };
 }
 

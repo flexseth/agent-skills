@@ -53,9 +53,9 @@ After creating the theme root, re-run `detect_block_themes` and continue below.
 
 ### 2) Confirm theme type and override expectations
 
-- Block theme indicators:
-  - `theme.json` present
-  - `templates/` and/or `parts/` present
+- A block theme has `templates/index.html` (or the older `block-templates/index.html`), in its own folder or, for a child theme, in its parent theme's folder. This is the test WordPress uses (`isBlockTheme` in the reports of triage and `detect_block_themes`).
+  - `theme.json` is optional in a block theme, and a classic theme can have one too.
+  - `parts/` alone does not make a block theme: classic themes can use template parts.
 - Remember the style hierarchy:
   - core defaults → theme.json → child theme → user customizations
   - user customizations can make theme.json edits appear “ignored”

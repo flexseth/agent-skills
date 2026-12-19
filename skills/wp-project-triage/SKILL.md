@@ -29,7 +29,7 @@ Use this skill to quickly understand what kind of WordPress repo you’re in and
    - `wpContent` lists each plugin and theme, and the active theme when WP-CLI can tell.
    - `recommendations.blocks.owners` lists the plugins and themes that contain blocks. `recommendations.notes` names must-use plugins that contain blocks. A plugin or theme the user named comes first, even if it has no blocks yet. Otherwise, if none of these clearly owns the new block, use `defaultTarget`.
    - Don't use `isBlockPlugin` or the `uses*` signals for this. They cover the whole site, including WordPress core.
-   - To tell a block theme from a classic one, use `wpContent.themes[].isBlockTheme`, not `signals.isBlockTheme`. The signal looks for `templates/`, `parts/` or `patterns/` only in the root folder, so on a site it is false.
+   - To tell a block theme from a classic one, use `wpContent.themes[].isBlockTheme`, not `signals.isBlockTheme`. Both follow WordPress: a block theme has `templates/index.html` (or the older `block-templates/index.html`) in its own folder or its parent theme's. `theme.json` and `parts/` don't make a block theme. The signal describes only a theme in the root folder, so on a site it is false.
 5. In a wp-env project (`wp-env`), `wpEnv.plugins` and `wpEnv.themes` list the folders that `.wp-env.json` maps into WordPress. The work goes in one of them.
 6. Run WP-CLI commands with `signals.wpCliCommand` (`studio wp` on a WordPress Studio site).
 7. Tell the user about anything in `recommendations.notes` that affects the task.

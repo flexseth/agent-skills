@@ -1,5 +1,6 @@
 // Tests for skills/wp-project-triage/scripts/detect_wp_project.mjs on a full site: each theme in
-// wpContent.themes says whether it is a block theme.
+// wpContent.themes says whether it is a block theme, by the rule of WP_Theme::is_block_theme().
+// Also checks that skills/wp-block-themes/scripts/detect_block_themes.mjs uses the same rule.
 // Each case runs the real script on a fake site in a new temporary folder, from a folder outside the site.
 // Run with: node --test shared/scripts/test-triage.mjs
 import assert from "node:assert/strict";
@@ -13,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.resolve(HERE, "../../skills/wp-project-triage/scripts/detect_wp_project.mjs");
 const SCHEMA = path.resolve(HERE, "../../skills/wp-project-triage/references/triage.schema.json");
+const BLOCK_THEMES_SCRIPT = path.resolve(HERE, "../../skills/wp-block-themes/scripts/detect_block_themes.mjs");
 const temps = [];
 after(() => {
   for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true });
@@ -23,9 +25,10 @@ function put(file, contents = "") {
   fs.writeFileSync(file, contents);
 }
 
-function theme(site, slug, files) {
+// A theme folder with a style.css header, and a Template header when the theme is a child theme.
+function theme(site, slug, files, template = null) {
   const dir = path.join(site, "wp-content", "themes", slug);
-  put(path.join(dir, "style.css"), `/*\nTheme Name: ${slug}\n*/\n`);
+  put(path.join(dir, "style.css"), `/*\nTheme Name: ${slug}\n${template ? `Template: ${template}\n` : ""}*/\n`);
   for (const name of files) {
     if (name.endsWith("/")) fs.mkdirSync(path.join(dir, name), { recursive: true });
     else put(path.join(dir, name), name === "theme.json" ? '{ "version": 3 }\n' : "");
@@ -44,9 +47,21 @@ function makeSite() {
   theme(site, "block-templates", ["theme.json", "templates/index.html"]);
   theme(site, "json-only", ["theme.json"]);
   theme(site, "classic", ["index.php", "functions.php"]);
-  theme(site, "block-parts", ["theme.json", "parts/header.html"]);
+  // A classic theme that uses add_theme_support( 'block-template-parts' ).
+  theme(site, "classic-json-parts", ["index.php", "functions.php", "theme.json", "parts/header.html"]);
+  // A classic theme with PHP page templates in templates/.
+  theme(site, "classic-json-php-templates", ["index.php", "theme.json", "templates/page-full-width.php"]);
   theme(site, "json-patterns", ["theme.json", "patterns/footer.php"]);
   theme(site, "templates-no-json", ["templates/index.html"]);
+  theme(site, "legacy-block-templates", ["block-templates/index.html"]);
+  theme(site, "child-of-block", ["theme.json", "functions.php"], "block-templates");
+  theme(site, "child-of-classic", ["functions.php"], "classic");
+  theme(site, "child-missing-parent", ["functions.php"], "not-installed");
+  theme(site, "names-itself", ["templates/index.html"], "names-itself");
+  // WordPress looks one level up only, so a child of a child theme is not a block theme through its grandparent.
+  theme(site, "grandchild-of-block", ["functions.php"], "child-of-block");
+  theme(site, "loop-a", ["templates/index.html"], "loop-b");
+  theme(site, "loop-b", ["functions.php"], "loop-a");
   const cwd = path.join(home, "start");
   fs.mkdirSync(cwd);
   return { home, site, cwd };
@@ -54,15 +69,18 @@ function makeSite() {
 
 let box;
 let report;
-before(() => {
-  box = makeSite();
-  const result = spawnSync(process.execPath, [SCRIPT, "--root=" + box.site], {
+function triage(root) {
+  const result = spawnSync(process.execPath, [SCRIPT, "--root=" + root], {
     cwd: box.cwd,
     encoding: "utf8",
     env: { ...process.env, HOME: box.home },
   });
   assert.equal(result.status, 0, result.stderr);
-  report = JSON.parse(result.stdout);
+  return JSON.parse(result.stdout);
+}
+before(() => {
+  box = makeSite();
+  report = triage(box.site);
 });
 
 const themeNamed = (slug) => {
@@ -71,7 +89,7 @@ const themeNamed = (slug) => {
   return found;
 };
 
-test("a theme with theme.json and templates/ is a block theme", () => {
+test("a theme with theme.json and templates/index.html is a block theme", () => {
   assert.equal(themeNamed("block-templates").isBlockTheme, true);
   assert.equal(themeNamed("block-templates").hasThemeJson, true);
 });
@@ -86,8 +104,13 @@ test("a classic theme with neither is not a block theme", () => {
   assert.equal(themeNamed("classic").hasThemeJson, false);
 });
 
-test("a theme with theme.json and parts/ only is a block theme", () => {
-  assert.equal(themeNamed("block-parts").isBlockTheme, true);
+test("a classic theme with theme.json and parts/ only is not a block theme", () => {
+  assert.equal(themeNamed("classic-json-parts").isBlockTheme, false);
+  assert.equal(themeNamed("classic-json-parts").hasThemeJson, true);
+});
+
+test("a classic theme with theme.json and PHP page templates in templates/ is not a block theme", () => {
+  assert.equal(themeNamed("classic-json-php-templates").isBlockTheme, false);
 });
 
 // A classic theme can register patterns from patterns/ too, so patterns/ alone does not count.
@@ -95,8 +118,39 @@ test("a theme with theme.json and patterns/ only is not a block theme", () => {
   assert.equal(themeNamed("json-patterns").isBlockTheme, false);
 });
 
-test("a theme with templates/ but no theme.json is not a block theme", () => {
-  assert.equal(themeNamed("templates-no-json").isBlockTheme, false);
+test("a theme with templates/index.html and no theme.json is a block theme", () => {
+  assert.equal(themeNamed("templates-no-json").isBlockTheme, true);
+  assert.equal(themeNamed("templates-no-json").hasThemeJson, false);
+});
+
+test("a theme with the older block-templates/index.html is a block theme", () => {
+  assert.equal(themeNamed("legacy-block-templates").isBlockTheme, true);
+});
+
+test("a child theme of a block theme is a block theme", () => {
+  assert.equal(themeNamed("child-of-block").isBlockTheme, true);
+});
+
+test("a child theme of a classic theme is not a block theme", () => {
+  assert.equal(themeNamed("child-of-classic").isBlockTheme, false);
+});
+
+test("a child theme whose parent is not installed is not a block theme", () => {
+  assert.equal(themeNamed("child-missing-parent").isBlockTheme, false);
+});
+
+test("a theme whose Template header names itself is judged by its own folder", () => {
+  assert.equal(themeNamed("names-itself").isBlockTheme, true);
+});
+
+test("a child of a child theme does not inherit from its grandparent", () => {
+  assert.equal(themeNamed("grandchild-of-block").isBlockTheme, false);
+});
+
+// WordPress still looks in the folder the Template header names when two themes name each other.
+test("two themes that name each other each look in the other's folder once", () => {
+  assert.equal(themeNamed("loop-a").isBlockTheme, true);
+  assert.equal(themeNamed("loop-b").isBlockTheme, true);
 });
 
 test("the report is still a site report for the folder given with --root", () => {
@@ -106,9 +160,33 @@ test("the report is still a site report for the folder given with --root", () =>
   assert.equal(fs.realpathSync(report.signals.paths.repoRoot), box.site);
   assert.ok(report.tooling.php && report.tooling.node && report.tooling.tests);
   assert.deepEqual(report.wpContent.plugins.map((p) => p.slug), ["hello-harbor"]);
-  assert.equal(report.wpContent.themes.length, 6);
-  // The root-level signal keeps its meaning: it looks only at the root folder, so it is false on a site.
+  assert.equal(report.wpContent.themes.length, 15);
+  // The root-level signal describes a theme in the root folder only, so it is false on a site.
   assert.equal(report.signals.isBlockTheme, false);
+});
+
+// The parent of a child theme is found in the themes folder beside the root.
+test("with --root on each theme folder, signals.isBlockTheme and project.primary follow the same rule", () => {
+  for (const { slug, isBlockTheme } of report.wpContent.themes) {
+    const root = triage(path.join(box.site, "wp-content", "themes", slug));
+    assert.equal(root.signals.isBlockTheme, isBlockTheme, `${slug}: signals.isBlockTheme`);
+    assert.equal(root.project.primary, isBlockTheme ? "wp-block-theme" : "wp-theme", `${slug}: project.primary`);
+  }
+});
+
+// detect_block_themes.mjs lists only the folders that have a theme.json.
+test("detect_block_themes.mjs marks each theme it lists by the same rule", () => {
+  const result = spawnSync(process.execPath, [BLOCK_THEMES_SCRIPT, "--root=" + box.site], { cwd: box.cwd, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  const listed = JSON.parse(result.stdout).themes;
+  const slugs = listed.map((t) => path.basename(t.themeRoot));
+  for (const slug of ["block-templates", "child-of-block", "classic-json-parts", "classic-json-php-templates"]) {
+    assert.ok(slugs.includes(slug), `${slug} is not listed`);
+  }
+  for (const { themeRoot, isBlockTheme } of listed) {
+    const slug = path.basename(themeRoot);
+    assert.equal(isBlockTheme, themeNamed(slug).isBlockTheme, slug);
+  }
 });
 
 test("every field the schema requires is present", () => {
