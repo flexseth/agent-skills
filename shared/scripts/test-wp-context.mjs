@@ -751,6 +751,35 @@ test("client: a tool process found above the script wins over --client", () => {
   const shown = run(box, "show", "--client=codex", "--session=abc");
   assert.equal(shown.status, 0, shown.stderr);
   assert.deepEqual(shown.json.client, { name: "claude-code", session: "abc" });
+  assert.ok(shown.json.notes.includes("--client gives codex, but the process running this script is claude-code, so claude-code is used."), shown.json.notes.join("\n"));
+  const same = run(box, "show", "--client=claude-code");
+  assert.ok(!same.json.notes.some((note) => note.startsWith("--client")), same.json.notes.join("\n"));
+});
+
+test("client: only the program is the tool, not a file named claude or codex among its arguments", () => {
+  const cases = [
+    ["vim /Users/x/notes/codex", null],
+    ["code /Users/x/claude", null],
+    ["less claude", null],
+    ["node /Users/x/notes/codex.js", null],
+    ["node /Users/x/claude-notes/cli.js", null],
+    ["claude --resume", "claude-code"],
+    ["/Users/x/.local/bin/claude", "claude-code"],
+    ["/Users/x/.codex/packages/standalone/current/bin/codex exec", "codex"],
+    ["node /usr/local/bin/codex", "codex"],
+    ["/usr/local/bin/node /usr/local/lib/node_modules/@openai/codex/bin/codex.js", "codex"],
+    ["node /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js --resume", "claude-code"],
+    ["bun /Users/x/.bun/bin/claude", "claude-code"],
+  ];
+  for (const [commandLine, name] of cases) {
+    const box = fakePs(sandbox(), 'echo "1 ' + commandLine + '"');
+    const shown = run(box, "show");
+    assert.equal(shown.status, 0, shown.stderr);
+    assert.equal(shown.json.client.name, name, commandLine);
+  }
+  // An editor between the script and the tool is passed over, and the tool above it is found.
+  const box = fakePs(sandbox(), 'if [ "$4" = 100 ]; then echo "1 claude"; else echo "100 vim /Users/x/notes/codex"; fi');
+  assert.equal(run(box, "show").json.client.name, "claude-code");
 });
 
 test("client: an unknown --client or an empty --launch-dir is refused and changes nothing", () => {
@@ -789,11 +818,14 @@ test("launch folder: save reads it from the tool's process, not the folder save 
     assert.equal(saved.json.waypoint.launchDir, launch);
     assert.equal(saved.json.waypoint.cwd, elsewhere);
     assert.equal(saved.json.context.latestWaypoint.resume, "cd '" + launch + "' && claude --resume 'abc'");
-    // The folder read from the process wins over --launch-dir.
+    // The folder read from the process wins over --launch-dir, and a note names both.
     const given = runIn(box, elsewhere, "save", "--context=" + id, "--note=y", "--session=abc", "--launch-dir=" + elsewhere);
     assert.equal(given.status, 0, given.stderr);
     assert.equal(given.json.launchDir, launch);
     assert.equal(given.json.waypoint.launchDir, launch);
+    assert.deepEqual(given.json.notes, ["--launch-dir gives " + elsewhere + ", but the claude-code process running this script started in " + launch + ", so that folder is used."]);
+    const same = runIn(box, elsewhere, "show", "--launch-dir=" + launch);
+    assert.ok(!same.json.notes.some((note) => note.startsWith("--launch-dir")), same.json.notes.join("\n"));
   } finally {
     tool.kill();
   }

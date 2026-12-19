@@ -131,6 +131,28 @@ function getStateFile() {
   return path.join(os.homedir(), ".wp-agent-skills", "contexts.json");
 }
 
+// The tools as ps shows them: the program, started from its bin link or as a native binary, or a
+// JavaScript runtime running the tool's bin link or its npm package's entry script.
+const CLIENT_PROGRAMS = { claude: "claude-code", codex: "codex" };
+const RUNTIMES = ["node", "bun"];
+const ENTRY_SCRIPTS = [
+  ["claude-code", /[\\/]@anthropic-ai[\\/]claude-code[\\/]cli\.js$/],
+  ["codex", /[\\/]@openai[\\/]codex[\\/]bin[\\/]codex\.js$/],
+];
+
+// The tool a process is, from its command line, or null. Only the program counts, so an editor or any
+// other program with a file named claude or codex among its arguments isn't taken for the tool.
+function clientOf(commandLine) {
+  const [program = "", script = ""] = commandLine.split(/\s+/);
+  const name = path.basename(program).toLowerCase();
+  if (Object.hasOwn(CLIENT_PROGRAMS, name)) return CLIENT_PROGRAMS[name];
+  if (!RUNTIMES.includes(name)) return null;
+  const scriptName = path.basename(script).toLowerCase();
+  if (Object.hasOwn(CLIENT_PROGRAMS, scriptName)) return CLIENT_PROGRAMS[scriptName];
+  const entry = ENTRY_SCRIPTS.find(([, pattern]) => pattern.test(script));
+  return entry ? entry[0] : null;
+}
+
 // The tool running this script, the nearest claude or codex process above it, and that process's id.
 // A tool started from the other inherits the other's session variable, so the variables alone can't tell
 // which one is running.
@@ -141,9 +163,8 @@ function findClientProcess() {
     const result = spawnSync("ps", ["-o", "ppid=,args=", "-p", String(pid)], { encoding: "utf8", timeout: 2000 });
     const match = result.status === 0 ? result.stdout.trim().match(/^(\d+)\s+(.*)$/s) : null;
     if (!match) return null;
-    const words = match[2].split(/\s+/).slice(0, 2).map((word) => path.basename(word).toLowerCase());
-    if (words.includes("codex")) return { name: "codex", pid };
-    if (words.includes("claude")) return { name: "claude-code", pid };
+    const name = clientOf(match[2]);
+    if (name) return { name, pid };
     pid = Number(match[1]);
   }
   return null;
@@ -180,11 +201,15 @@ function processFolder(pid) {
 }
 
 // The folder the session started in: read from the tool's process, or else taken from --launch-dir.
-function findLaunchDir(found, option) {
+// The folder read from the process wins, so a --launch-dir it overrides is named in a note.
+function findLaunchDir(found, option, notes) {
   const detected = found ? processFolder(found.pid) : null;
-  if (detected || option === undefined) return detected;
-  const folder = path.resolve(expandHome(option));
-  return realOrNull(folder) || folder;
+  const resolved = option === undefined ? null : path.resolve(expandHome(option));
+  const given = resolved && (realOrNull(resolved) || resolved);
+  if (detected && given && given !== detected) {
+    notes.push("--launch-dir gives " + given + ", but the " + found.name + " process running this script started in " + detected + ", so that folder is used.");
+  }
+  return detected || given;
 }
 
 // --client and --launch-dir stand in for what the script can't find, so a bad value is refused before
@@ -791,13 +816,20 @@ function main() {
   const file = getStateFile();
   const found = findClientProcess();
   const client = getClient(options, found);
+  // A process found above the script wins over --client and --launch-dir, so a value it overrides is
+  // named in a note rather than dropped without a word.
+  const overridden = [];
+  if (found && options.client !== undefined && options.client !== found.name) {
+    overridden.push("--client gives " + options.client + ", but the process running this script is " + found.name + ", so " + found.name + " is used.");
+  }
   // Every command that takes --launch-dir reports the launch folder, so an agent can pass the option
   // before a save needs it. save keeps it with the waypoint. It is kept out of client, which is stored.
-  if (COMMANDS[command].includes("launch-dir")) options.launchDir = findLaunchDir(found, options["launch-dir"]);
+  if (COMMANDS[command].includes("launch-dir")) options.launchDir = findLaunchDir(found, options["launch-dir"], overridden);
   const launch = options.launchDir === undefined ? {} : { launchDir: options.launchDir };
   const writes = ["set", "save", "clear", "forget", "goal"].includes(command);
   const result = writes ? withLock(file, () => handlers[command](file, options, client)) : handlers[command](file, options, client);
-  const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...launch, ...result, notes: [...(result.notes || []), ...readNotes] };
+  const notes = [...(result.notes || []), ...overridden, ...readNotes];
+  const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...launch, ...result, notes };
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 }
 
