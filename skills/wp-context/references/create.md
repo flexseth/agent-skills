@@ -42,7 +42,7 @@ In the same message, ask any questions from the interview, and ask where to put 
 
 - **This session only.** Nothing is written.
 - **Saved on the context.** A later Claude Code or Codex session sees it in the list of contexts.
-- **A section in the project's `AGENTS.md`**, or `CLAUDE.md` in Claude Code when the project has no `AGENTS.md`. Check whether the worktree, or else the site root, has an `AGENTS.md`, then name the file and say it may get committed with the project.
+- **A section in the project's `CLAUDE.md` or `AGENTS.md`.** Check which of the two files the folder has, choose the file as in **Write a section in the project** below, then name it and say it may get committed with the project.
 
 Then **stop and wait for the answer**. Write nothing before the user answers. If the answers change the brief, show the new brief and confirm before writing it.
 
@@ -50,27 +50,34 @@ The `Root`, `Detected`, `Tooling` and `Branch` lines are never stored. Triage de
 
 ## Save on the context
 
-Pass the brief as JSON on stdin. Use the `current.id` this session got from `set`, or the current context's id from `show`. Quote the heredoc marker, so the shell leaves the text as it is:
+Pass the brief as JSON on stdin, with `--context=<id>` for the context of the root in use. Never save a brief on a context for another site.
+
+- When this session selected the root with `set` in step 4 or 5, use the latest `current.id` from that output.
+- When the root came from step 2 and this session did not select it with `set`, use `current.id` from `show` only when its `sitePath` is that root. Otherwise, either run `set` as in step 4 with `--inferred-from=prompt-user` and use the new `current.id`, saying first that saving the brief also saves the site as a context, or take the `id` from `list` of the context whose `sitePath` is that root.
+
+Quote the heredoc marker, so the shell leaves the text as it is:
 
 ```sh
 node scripts/wp_context.mjs brief --context=<id> <<'EOF'
 {
   "goal": "Build a pricing table block for the maple-blocks plugin",
-  "requirements": ["Three plans side by side", "One plan can be highlighted"],
+  "requirements": ["Three plans side by side (issue #<number>)", "One plan can be highlighted (user)"],
   "doneWhen": "The block renders on the front end and npm test passes",
   "sources": ["https://github.com/<owner>/<repo>/issues/<number>", "user"]
 }
 EOF
 ```
 
-- Only `goal` is required. The limits are 300 characters for `goal` and `doneWhen`, and up to 10 `requirements` and 10 `sources` of 200 characters each. The script refuses a longer brief and changes nothing, so shorten it and run the command again.
+- End each requirement with its source in parentheses, as in the brief shown, such as `(footer-request.md)` or `(user)`. The requirements and sources are stored as separate lists, so this is how a later session tells which requirement came from which document.
+- Only `goal` is required. The limits are 300 characters for `goal` and `doneWhen`, and up to 10 `requirements` and 10 `sources` of 200 characters each. The source at the end of a requirement counts toward its 200 characters. The script refuses a longer brief and changes nothing, so shorten it and run the command again.
 - When the work goes in an existing plugin or theme folder, select it first as in step 5, so the brief goes on the context the work happens in. Use the new `current.id`.
-- When the root came from step 2 and is not saved, say that saving the brief also saves the site as a context. Then run `set` as in step 4 with `--inferred-from=prompt-user`, and save the brief on the new `current.id`.
 - `node scripts/wp_context.mjs brief --remove=yes --context=<id>` removes a brief.
 
 ## Write a section in the project
 
 - The file is in the worktree the work happens in, or else the site root.
+- In Claude Code, write to `CLAUDE.md`, unless an existing `CLAUDE.md` imports `AGENTS.md` with an `@AGENTS.md` line: then write to `AGENTS.md`. If the folder has an `AGENTS.md` and no `CLAUDE.md`, write to `AGENTS.md`. By default, Claude Code reads `AGENTS.md` only when there is no `CLAUDE.md`, so a new `CLAUDE.md` would hide it.
+- In Codex and other tools, write to `AGENTS.md`.
 - The section starts with `<!-- wp-context:start -->` and ends with `<!-- wp-context:end -->`. Between them goes the brief from `Goal` on, as shown. Leave out the detected lines.
 - If the file already has the markers, replace only the text between them. Otherwise add the section at the end of the file, or create the file.
 - The section holds the text the user saw. If it would differ from the brief as shown, show the section and the file path again and confirm before writing.

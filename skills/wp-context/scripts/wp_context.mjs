@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import process from "node:process";
+import tty from "node:tty";
 
 const TOOL_VERSION = "0.2.0";
 // The format of the saved file. Change it only when a released version changes the format.
@@ -532,17 +532,35 @@ function set(file, options, client) {
   return { current: describe(state, ordered, client), notes };
 }
 
-function save(file, options, client) {
-  if (!options.note || !options.note.trim()) throw new Error("save needs --note=<text>.");
+// An empty --context, such as from a failed substitution, is refused rather than taken as missing,
+// because the current context may belong to another session.
+function assertContextOption(options) {
   if (options.context === "") throw new Error("--context needs a context id.");
-  if ((options.site === undefined) !== (options["site-path"] === undefined)) throw new Error("Pass --site and --site-path together, or neither.");
-  if (options.site === "" || options["site-path"] === "") throw new Error("Missing a value for --site or --site-path.");
-  const state = readForWrite(file);
-  // A session passes the context it selected, because another session may have changed the current one since.
+}
+
+// A session passes the context it selected, because another session may have changed the current one since.
+// Without --context, the current context is used.
+function targetContext(state, options) {
   const id = options.context ?? state.current;
   const context = state.contexts.find((c) => c.id === id);
   if (!context && options.context) throw new Error("No saved context has the id \"" + options.context + "\". Run list to see them.");
   if (!context) throw new Error("No context is current. Select one with set first.");
+  return context;
+}
+
+// The context a command wrote to, and the current one, which can differ when --context names another.
+function contextAndCurrent(state, context, client) {
+  const current = state.contexts.find((c) => c.id === state.current);
+  return { context: describe(state, context, client), current: current ? describe(state, current, client) : null };
+}
+
+function save(file, options, client) {
+  if (!options.note || !options.note.trim()) throw new Error("save needs --note=<text>.");
+  assertContextOption(options);
+  if ((options.site === undefined) !== (options["site-path"] === undefined)) throw new Error("Pass --site and --site-path together, or neither.");
+  if (options.site === "" || options["site-path"] === "") throw new Error("Missing a value for --site or --site-path.");
+  const state = readForWrite(file);
+  const context = targetContext(state, options);
   const stamp = now();
   const branch = existsDir(context.path) ? branchOf(context.path) : null;
   // One worktree can be used from several sites, and the context holds only the latest, so the waypoint records its own.
@@ -563,8 +581,7 @@ function save(file, options, client) {
   context.lastUsedAt = stamp;
   record(state, "save", context.id, client, site.site);
   writeState(file, state);
-  const current = state.contexts.find((c) => c.id === state.current);
-  return { context: describe(state, context, client), current: current ? describe(state, current, client) : null, waypoint, notes: [] };
+  return { ...contextAndCurrent(state, context, client), waypoint, notes: [] };
 }
 
 function clear(file, options, client) {
@@ -598,7 +615,10 @@ function forget(file, options, client) {
 // Reads the brief before the lock is taken, so a slow writer on stdin can't hold the lock,
 // and checks it first, so bad input never reaches the saved file.
 function readBriefInput() {
-  if (process.stdin.isTTY) throw new Error("brief reads the brief as JSON on stdin, and none was given. Pipe it in or use a heredoc.");
+  // Reading process.stdin, even its isTTY, makes a pipe on fd 0 non-blocking, and then readFileSync(0)
+  // fails with EAGAIN when the writer is slow. tty.isatty doesn't open the stream. For the same reason
+  // the script uses the global process: importing node:process reads every getter, stdin included.
+  if (tty.isatty(0)) throw new Error("brief reads the brief as JSON on stdin, and none was given. Pipe it in or use a heredoc.");
   const text = fs.readFileSync(0, "utf8");
   if (text.trim() === "") throw new Error("brief needs the brief as JSON on stdin, and stdin was empty.");
   let input;
@@ -619,26 +639,24 @@ function readBriefInput() {
 
 function brief(file, options, client) {
   if (options.remove !== undefined && options.remove !== "yes") throw new Error("Use --remove=yes to remove the brief.");
+  assertContextOption(options);
   const state = readForWrite(file);
-  // As with save, a session passes the context it selected.
-  const id = options.context || state.current;
-  const context = state.contexts.find((c) => c.id === id);
-  if (!context && options.context) throw new Error("No saved context has the id \"" + options.context + "\". Run list to see them.");
-  if (!context) throw new Error("No context is current. Select one with set first.");
+  // The same choice of context as save.
+  const context = targetContext(state, options);
   const previous = context.brief;
   if (options.remove === "yes") {
-    if (!previous) return { current: describe(state, context, client), removed: null, notes: ["This context has no brief, so nothing was changed."] };
+    if (!previous) return { ...contextAndCurrent(state, context, client), removed: null, notes: ["This context has no brief, so nothing was changed."] };
     context.brief = null;
     record(state, "brief-remove", context.id, client);
     writeState(file, state);
-    return { current: describe(state, context, client), removed: previous, notes: [] };
+    return { ...contextAndCurrent(state, context, client), removed: previous, notes: [] };
   }
   const stamp = now();
   context.brief = { ...options.brief, at: stamp, client };
   context.lastUsedAt = stamp;
   record(state, "brief", context.id, client);
   writeState(file, state);
-  return { current: describe(state, context, client), replaced: previous, notes: [] };
+  return { ...contextAndCurrent(state, context, client), replaced: previous, notes: [] };
 }
 
 function parseOptions(command, args) {
@@ -667,6 +685,7 @@ function main() {
     throw new Error((command ? "Unknown command \"" + command + "\"" : "Missing a command") + ". Use " + names + ", or --help.");
   }
   const options = parseOptions(command, args);
+  if (command === "brief") assertContextOption(options);
   if (command === "brief" && options.remove === undefined) options.brief = readBriefInput();
   const file = getStateFile();
   const client = getClient(options.session);

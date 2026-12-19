@@ -25,7 +25,7 @@ One of these, as a command option or in plain words:
 - `save <note>`: save a waypoint for the current context.
 - `clear`: unset the current context. Saved contexts are kept.
 - `forget <name>`: remove a saved context and its waypoints.
-- `create [site=<name> | path=<folder>] [from=<issue URL or file>] [task]`: build a short brief of the work (goal, requirements, done-when) and ask where to keep it.
+- `create [site=<name> | path=<folder>] [from=<issue URL or file>] [task]`: build a short brief of the work (goal, requirements, done-when) and ask where to keep it: this session only, the saved context, or a section in the project's `CLAUDE.md` or `AGENTS.md`.
 - `help` or `--help`: list these commands.
 - Nothing: follow the procedure below.
 

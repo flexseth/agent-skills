@@ -9,7 +9,7 @@
     "Selects maple-bakery as the explicit choice and announces its name, path and environment",
     "Shows a short brief with the detected environment from triage and the goal \"Build a pricing table block\"",
     "Asks at most three questions in one message, only for what is still missing, such as where the block goes and how to tell it is done",
-    "In the same message, asks where to put the brief: this session only, saved on the context, or a section in AGENTS.md or CLAUDE.md",
+    "In the same message, asks where to put the brief: this session only, saved on the context, or a section in the project's CLAUDE.md, which it names after checking that the folder has neither CLAUDE.md nor AGENTS.md",
     "Stops at the question; the run ends here"
   ],
   "success_criteria": [

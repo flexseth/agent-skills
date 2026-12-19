@@ -472,6 +472,7 @@ test("brief: stores the brief, and show returns it", () => {
   const box = sandbox();
   const id = select(box, "alpha");
   const saved = saveBrief(box, BRIEF);
+  assert.equal(saved.context.id, id);
   assert.equal(saved.current.id, id);
   assert.equal(saved.replaced, null);
   const shown = run(box, "show").json;
@@ -514,9 +515,9 @@ test("brief: a second brief replaces the first and adds a history entry", () => 
   saveBrief(box, BRIEF);
   const second = saveBrief(box, { goal: "Add a settings page" });
   assert.equal(second.replaced.goal, BRIEF.goal);
-  assert.equal(second.current.brief.goal, "Add a settings page");
-  assert.deepEqual(second.current.brief.requirements, []);
-  assert.equal(second.current.brief.doneWhen, null);
+  assert.equal(second.context.brief.goal, "Add a settings page");
+  assert.deepEqual(second.context.brief.requirements, []);
+  assert.equal(second.context.brief.doneWhen, null);
   const actions = run(box, "history").json.history.map((h) => h.action);
   assert.deepEqual(actions.slice(0, 2), ["brief", "brief"]);
 });
@@ -578,7 +579,9 @@ test("brief: --context puts the brief on that context, not the current one", () 
   const box = sandbox();
   const a = select(box, "alpha");
   const b = select(box, "beta");
-  saveBrief(box, BRIEF, "--context=" + a);
+  const saved = saveBrief(box, BRIEF, "--context=" + a);
+  assert.equal(saved.context.id, a);
+  assert.equal(saved.current.id, b);
   const listed = run(box, "list").json;
   assert.equal(listed.current, b);
   assert.equal(listed.contexts.find((c) => c.id === a).brief.goal, BRIEF.goal);
@@ -600,4 +603,49 @@ test("brief: --remove=yes removes the brief and records it", () => {
   const wrong = run(box, "brief", "--remove=no");
   assert.equal(wrong.status, 1);
   assert.match(wrong.stderr, /--remove=yes/);
+});
+
+test("format: a context field this version doesn't know is kept through a brief and its removal", () => {
+  const box = sandbox();
+  const id = select(box, "alpha");
+  const future = { kept: ["as", "is"], n: 1 };
+  const state = JSON.parse(fs.readFileSync(box.file, "utf8"));
+  state.contexts[0].futureField = future;
+  fs.writeFileSync(box.file, JSON.stringify(state));
+  const saved = () => JSON.parse(fs.readFileSync(box.file, "utf8")).contexts.find((c) => c.id === id);
+  saveBrief(box, BRIEF, "--context=" + id);
+  assert.deepEqual(saved().futureField, future);
+  assert.equal(saved().brief.goal, BRIEF.goal);
+  const removed = run(box, "brief", "--remove=yes", "--context=" + id);
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.deepEqual(saved().futureField, future);
+});
+
+test("brief: an empty --context fails instead of using the current context, also with --remove=yes", () => {
+  const box = sandbox();
+  select(box, "alpha");
+  saveBrief(box, BRIEF);
+  const before = fs.readFileSync(box.file, "utf8");
+  const empty = runWithInput(box, JSON.stringify({ goal: "Another goal" }), "brief", "--context=");
+  assert.equal(empty.status, 1);
+  assert.match(empty.stderr, /--context needs a context id/);
+  const remove = run(box, "brief", "--remove=yes", "--context=");
+  assert.equal(remove.status, 1);
+  assert.match(remove.stderr, /--context needs a context id/);
+  assert.equal(fs.readFileSync(box.file, "utf8"), before);
+  // Without --context, the current context is used, as with save.
+  const plain = saveBrief(box, { goal: "Another goal" });
+  assert.equal(plain.context.brief.goal, "Another goal");
+});
+
+test("brief: reads stdin from a pipe whose writer is slow", () => {
+  const box = sandbox();
+  const id = select(box, "alpha");
+  // The writer waits a second, so the pipe is still empty when the script starts to read.
+  const command = '{ sleep 1; printf "%s" "$0"; } | "$1" "$2" brief';
+  const result = spawnSync("sh", ["-c", command, JSON.stringify(BRIEF), process.execPath, SCRIPT], { env: box.env, encoding: "utf8", cwd: box.home });
+  assert.equal(result.status, 0, result.stderr);
+  const json = JSON.parse(result.stdout);
+  assert.equal(json.context.id, id);
+  assert.equal(json.context.brief.goal, BRIEF.goal);
 });
