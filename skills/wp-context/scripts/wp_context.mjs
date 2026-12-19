@@ -213,10 +213,14 @@ function findLaunchDir(found, option, notes) {
 }
 
 // --client and --launch-dir stand in for what the script can't find, so a bad value is refused before
-// anything runs, rather than saved.
+// anything runs, rather than saved. That holds even when detection would override it.
 function assertClientOptions(options) {
   if (options.client !== undefined) assertAllowed("client", options.client, CLIENTS);
-  if (options["launch-dir"] === "") throw new Error("Missing a value for --launch-dir.");
+  const launchDir = options["launch-dir"];
+  if (launchDir === "") throw new Error("Missing a value for --launch-dir.");
+  if (launchDir !== undefined && !existsDir(path.resolve(expandHome(launchDir)))) {
+    throw new Error("--launch-dir is not an existing folder: " + launchDir);
+  }
 }
 
 function shellQuote(value) {

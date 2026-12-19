@@ -782,7 +782,7 @@ test("client: only the program is the tool, not a file named claude or codex amo
   assert.equal(run(box, "show").json.client.name, "claude-code");
 });
 
-test("client: an unknown --client or an empty --launch-dir is refused and changes nothing", () => {
+test("client: an unknown --client, or a --launch-dir that is empty or not a folder, is refused and changes nothing", () => {
   const box = fakePs(sandbox(), NO_PROCESS);
   const site = makeSite(box, "alpha");
   const first = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--client=nonsense");
@@ -791,12 +791,28 @@ test("client: an unknown --client or an empty --launch-dir is refused and change
   assert.ok(!fs.existsSync(box.file));
   const id = select(box, "alpha");
   const before = fs.readFileSync(box.file, "utf8");
-  for (const [option, message] of [["--client=nonsense", /Use one of: claude-code, codex\./], ["--client=", /Use one of/], ["--launch-dir=", /Missing a value for --launch-dir/]]) {
+  const file = path.join(box.home, "a-file");
+  fs.writeFileSync(file, "");
+  const cases = [
+    ["--client=nonsense", /Use one of: claude-code, codex\./],
+    ["--client=", /Use one of/],
+    ["--launch-dir=", /Missing a value for --launch-dir/],
+    ["--launch-dir=gone/folder", /^wp_context: --launch-dir is not an existing folder: gone\/folder\n$/],
+    ["--launch-dir=~/gone", /--launch-dir is not an existing folder: ~\/gone/],
+    ["--launch-dir=" + file, /--launch-dir is not an existing folder: /],
+  ];
+  for (const [option, message] of cases) {
     const saved = run(box, "save", "--context=" + id, "--note=x", option);
     assert.equal(saved.status, 1, option);
     assert.match(saved.stderr, message);
     assert.equal(fs.readFileSync(box.file, "utf8"), before);
   }
+  // Also when a tool process is found, whose folder would win.
+  fakePs(box, 'echo "1 claude"');
+  const detected = run(box, "save", "--context=" + id, "--note=x", "--launch-dir=gone/folder");
+  assert.equal(detected.status, 1);
+  assert.match(detected.stderr, /--launch-dir is not an existing folder/);
+  assert.equal(fs.readFileSync(box.file, "utf8"), before);
 });
 
 test("launch folder: save reads it from the tool's process, not the folder save runs in", { skip: folderLookupSkip() }, () => {
@@ -849,8 +865,8 @@ test("launch folder: --launch-dir is kept when no process is found or its folder
   assert.equal(linked.waypoint.launchDir, launch);
   assert.equal(linked.waypoint.cwd, box.home);
   assert.equal(linked.context.latestWaypoint.resume, "cd '" + launch + "' && claude --resume 'abc'");
-  // A folder that doesn't exist is kept, resolved from the folder save ran in.
-  assert.equal(save("--client=claude-code", "--launch-dir=gone/folder").waypoint.launchDir, path.join(box.home, "gone", "folder"));
+  // A relative folder is resolved from the folder save ran in.
+  assert.equal(save("--client=claude-code", "--launch-dir=launch").waypoint.launchDir, launch);
   // A tool process whose folder can't be read, because it has exited.
   fakePs(box, claudeAt(spawnSync(process.execPath, ["-e", ""]).pid));
   const unread = save("--launch-dir=~/link");
@@ -861,6 +877,7 @@ test("launch folder: --launch-dir is kept when no process is found or its folder
 test("launch folder: a waypoint without one still resumes from its cwd", () => {
   const box = fakePs(sandbox(), NO_PROCESS);
   const id = select(box, "alpha");
+  fs.mkdirSync(path.join(box.home, "launch"));
   const saved = run(box, "save", "--context=" + id, "--note=x", "--client=claude-code", "--session=abc", "--launch-dir=" + path.join(box.home, "launch"));
   assert.equal(saved.status, 0, saved.stderr);
   const fromCwd = "cd '" + box.home + "' && claude --resume 'abc'";
