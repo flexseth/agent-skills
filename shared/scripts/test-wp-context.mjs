@@ -940,7 +940,7 @@ test("launch folder: with a session variable but no process, as on Windows, save
   assert.equal(known.json.context.latestWaypoint.resume, "cd '" + launch + "' && claude --resume 'abc'");
 });
 
-test("resume: a session id that starts with - or holds a control character, or a folder with one, gives no command", () => {
+test("resume: a session id that starts with - or holds a character that doesn't print, or a folder with one, gives no command", () => {
   const box = fakePs(sandbox(), NO_PROCESS);
   const id = select(box, "alpha");
   const saved = run(box, "save", "--context=" + id, "--note=x");
@@ -951,9 +951,16 @@ test("resume: a session id that starts with - or holds a control character, or a
     [{ name: "claude-code", session: "abc\ndef" }, "/tmp/site", null],
     [{ name: "claude-code", session: "abc\u001b[2Jdef" }, "/tmp/site", null],
     [{ name: "claude-code", session: "abc\u009bdef" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\u202edef" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\u200bdef" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\u2028def" }, "/tmp/site", null],
     [{ name: "claude-code", session: "abc" }, "/tmp/a\nb", null],
     [{ name: "claude-code", session: "abc" }, "/tmp/a\rb", null],
     [{ name: "claude-code", session: "abc" }, "/tmp/a\u007fb", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\u202eb", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\u200bb", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\u2028b", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\u2029b", null],
     [{ name: "claude-code", session: "abc" }, "-P", null],
     [{ name: "claude-code", session: "abc" }, "site", null],
     [{ name: "claude-code", session: "a-b" }, "/tmp/site", "cd '/tmp/site' && claude --resume 'a-b'"],
