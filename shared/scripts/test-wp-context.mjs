@@ -833,3 +833,58 @@ test("launch folder: a waypoint without one still resumes from its cwd", () => {
     assert.equal(run(box, "show").json.current.latestWaypoint.resume, fromCwd);
   }
 });
+
+test("resume: a session id that starts with - or holds a control character, or a folder with one, gives no command", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const id = select(box, "alpha");
+  const saved = run(box, "save", "--context=" + id, "--note=x");
+  assert.equal(saved.status, 0, saved.stderr);
+  const cases = [
+    [{ name: "claude-code", session: "-p" }, "/tmp/site", null],
+    [{ name: "codex", session: "--help" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\ndef" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\u001b[2Jdef" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc\u009bdef" }, "/tmp/site", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\nb", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\rb", null],
+    [{ name: "claude-code", session: "abc" }, "/tmp/a\u007fb", null],
+    [{ name: "claude-code", session: "a-b" }, "/tmp/site", "cd '/tmp/site' && claude --resume 'a-b'"],
+  ];
+  for (const [client, launchDir, resume] of cases) {
+    changeWaypoint(box, (w) => Object.assign(w, { client, launchDir }));
+    assert.equal(run(box, "show").json.current.latestWaypoint.resume, resume, JSON.stringify([client, launchDir]));
+  }
+  // A control character in the cwd counts too, when there is no launch folder.
+  changeWaypoint(box, (w) => Object.assign(w, { client: { name: "claude-code", session: "abc" }, launchDir: null, cwd: "/tmp/a\tb" }));
+  assert.equal(run(box, "show").json.current.latestWaypoint.resume, null);
+});
+
+// The shells a user may paste the resume command into, among those installed.
+const SHELLS = ["sh", "bash", "zsh"].filter((shell) => spawnSync(shell, ["-c", "true"]).status === 0);
+
+test("resume: the command passes the folder and session id unchanged in " + SHELLS.join(", "), () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const id = select(box, "alpha");
+  const saved = run(box, "save", "--context=" + id, "--note=x");
+  assert.equal(saved.status, 0, saved.stderr);
+  // cd and the tools are replaced by functions that print their arguments, so nothing is run.
+  const fakes = "say() { printf '%s' \"$1\"; shift; for a in \"$@\"; do printf ' [%s]' \"$a\"; done; printf '\\n'; }; "
+    + "cd() { say cd \"$@\"; }; claude() { say claude \"$@\"; }; codex() { say codex \"$@\"; }; ";
+  const folder = "/tmp/O'Brien's site $(touch made-by-substitution) `touch made-by-backticks` \\ \"x\" * ~";
+  const cases = [
+    [{ name: "claude-code", session: "it's $HOME" }, "claude [--resume] [it's $HOME]"],
+    [{ name: "codex", session: "a b; touch made-by-semicolon" }, "codex [resume] [a b; touch made-by-semicolon]"],
+  ];
+  for (const [client, toolLine] of cases) {
+    changeWaypoint(box, (w) => Object.assign(w, { client, launchDir: folder }));
+    const resume = run(box, "show").json.current.latestWaypoint.resume;
+    for (const shell of SHELLS) {
+      // zsh -f and a bare environment keep the user's startup files out.
+      const args = shell === "zsh" ? ["-f", "-c", fakes + resume] : ["-c", fakes + resume];
+      const result = spawnSync(shell, args, { cwd: box.home, env: { PATH: process.env.PATH, HOME: box.home }, encoding: "utf8" });
+      assert.equal(result.status, 0, shell + ": " + result.stderr);
+      assert.equal(result.stdout, "cd [" + folder + "]\n" + toolLine + "\n", shell);
+    }
+  }
+  assert.deepEqual(fs.readdirSync(box.home).filter((name) => name.startsWith("made-by")), []);
+});

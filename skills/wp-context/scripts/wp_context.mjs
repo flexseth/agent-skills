@@ -197,14 +197,23 @@ function shellQuote(value) {
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 
+// A control character can't be pasted into a shell as it is shown: the JSON output escapes it, and a
+// terminal can act on it. \p{Cc} is the C0 and C1 controls and DEL.
+const hasControl = (value) => /\p{Cc}/u.test(value);
+
 // Claude Code finds a session only from the folder it was started in, so the command starts there: the
 // waypoint's launch folder, or the folder save ran in for a waypoint saved before launchDir or without one.
+// No command is offered rather than a wrong one. A session id that starts with "-" would be read as an
+// option. A folder with a control character gives no command rather than one without cd: run from another
+// folder, Claude Code wouldn't find the session, and Codex could reopen it to work in the wrong folder.
 function resumeCommand(waypoint) {
   const { client } = waypoint;
   if (!client || typeof client !== "object" || !isText(client.session) || !Object.hasOwn(RESUME_COMMANDS, client.name)) return null;
+  if (client.session.startsWith("-") || hasControl(client.session)) return null;
   const command = RESUME_COMMANDS[client.name] + shellQuote(client.session);
   const folder = isText(waypoint.launchDir) ? waypoint.launchDir : waypoint.cwd;
-  return isText(folder) ? "cd " + shellQuote(folder) + " && " + command : command;
+  if (!isText(folder)) return command;
+  return hasControl(folder) ? null : "cd " + shellQuote(folder) + " && " + command;
 }
 
 function git(cwd, args) {
