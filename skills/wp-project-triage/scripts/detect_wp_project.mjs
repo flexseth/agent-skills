@@ -801,13 +801,8 @@ function main() {
     maxDepth: 8,
   });
 
-  const templatesDirCandidates = [
-    path.join(repoRoot, "templates"),
-    path.join(repoRoot, "parts"),
-    path.join(repoRoot, "patterns"),
-  ];
-
-  const isBlockTheme = themeJsonFiles.length > 0 && templatesDirCandidates.some((p) => existsDir(p));
+  // Describes a theme in the root folder only, so on a site it is false.
+  const isBlockTheme = isBlockThemeFolder(repoRoot);
   const isBlockPlugin = blockJsonFiles.length > 0;
 
   const interactivityScan = scanForTokens(repoRoot, {

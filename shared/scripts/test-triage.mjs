@@ -67,15 +67,18 @@ function makeSite() {
 
 let box;
 let report;
-before(() => {
-  box = makeSite();
-  const result = spawnSync(process.execPath, [SCRIPT, "--root=" + box.site], {
+function triage(root) {
+  const result = spawnSync(process.execPath, [SCRIPT, "--root=" + root], {
     cwd: box.cwd,
     encoding: "utf8",
     env: { ...process.env, HOME: box.home },
   });
   assert.equal(result.status, 0, result.stderr);
-  report = JSON.parse(result.stdout);
+  return JSON.parse(result.stdout);
+}
+before(() => {
+  box = makeSite();
+  report = triage(box.site);
 });
 
 const themeNamed = (slug) => {
@@ -156,8 +159,17 @@ test("the report is still a site report for the folder given with --root", () =>
   assert.ok(report.tooling.php && report.tooling.node && report.tooling.tests);
   assert.deepEqual(report.wpContent.plugins.map((p) => p.slug), ["hello-harbor"]);
   assert.equal(report.wpContent.themes.length, 15);
-  // The root-level signal keeps its meaning: it looks only at the root folder, so it is false on a site.
+  // The root-level signal describes a theme in the root folder only, so it is false on a site.
   assert.equal(report.signals.isBlockTheme, false);
+});
+
+// The parent of a child theme is found in the themes folder beside the root.
+test("with --root on each theme folder, signals.isBlockTheme and project.primary follow the same rule", () => {
+  for (const { slug, isBlockTheme } of report.wpContent.themes) {
+    const root = triage(path.join(box.site, "wp-content", "themes", slug));
+    assert.equal(root.signals.isBlockTheme, isBlockTheme, `${slug}: signals.isBlockTheme`);
+    assert.equal(root.project.primary, isBlockTheme ? "wp-block-theme" : "wp-theme", `${slug}: project.primary`);
+  }
 });
 
 test("every field the schema requires is present", () => {
