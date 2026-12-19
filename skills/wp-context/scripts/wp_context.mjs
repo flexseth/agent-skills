@@ -12,12 +12,12 @@ const STATE_VERSION = 1;
 const HISTORY_LIMIT = 100;
 const WAYPOINTS_PER_CONTEXT = 10;
 const RECENT_LIMIT = 4;
-// A brief holds what can't be detected again: the goal and what the work needs. Kept short so it reads
-// at a glance in a list of contexts.
-const BRIEF_TEXT_LIMIT = 300;
-const BRIEF_ITEM_LIMIT = 200;
-const BRIEF_ITEMS = 10;
-const BRIEF_KEYS = ["goal", "requirements", "doneWhen", "sources"];
+// A goal holds what can't be detected again: what the work is for and what it needs. Kept short so it
+// reads at a glance in a list of contexts.
+const GOAL_TEXT_LIMIT = 300;
+const GOAL_ITEM_LIMIT = 200;
+const GOAL_ITEMS = 10;
+const GOAL_KEYS = ["text", "requirements", "doneWhen", "sources"];
 
 // "web-root" is a plain web root, or a site whose folder matches no known provider.
 const ENVIRONMENTS = [
@@ -44,7 +44,7 @@ const COMMANDS = {
   save: ["note", "job", "context", "site", "site-path", "session"],
   clear: ["session"],
   forget: ["context", "session"],
-  brief: ["context", "remove", "session"],
+  goal: ["context", "remove", "session"],
 };
 
 const HELP = [
@@ -54,7 +54,7 @@ const HELP = [
   "or the site root when the work isn't in git, plus a history and saved waypoints.",
   "",
   "Commands:",
-  "  show      The current context and the " + RECENT_LIMIT + " most recent ones, each with its brief and latest waypoint,",
+  "  show      The current context and the " + RECENT_LIMIT + " most recent ones, each with its goal and latest waypoint,",
   "            and the total number of saved contexts.",
   "  list      Every saved context, most recent first.",
   "  history   Recent selections, switches and saves. --limit=<n> (default 20).",
@@ -69,11 +69,11 @@ const HELP = [
   "            the work was done on; without them, the waypoint gets its context's site.",
   "  clear     Unset the current context. Saved contexts are kept.",
   "  forget    Remove a saved context and its waypoints: --context=<id, path or name>.",
-  "  brief     Save a brief of the work on a context, read as JSON on stdin:",
-  "              {\"goal\": <text>, \"requirements\": [<text>], \"doneWhen\": <text>, \"sources\": [<text>]}",
-  "            Only goal is required. Up to " + BRIEF_ITEMS + " requirements and " + BRIEF_ITEMS + " sources. A new brief replaces the old one.",
-  "            [--context=<id>]: without it, the brief goes on the current context.",
-  "            --remove=yes removes the brief instead.",
+  "  goal      Save the goal of the work on a context, read as JSON on stdin:",
+  "              {\"text\": <text>, \"requirements\": [<text>], \"doneWhen\": <text>, \"sources\": [<text>]}",
+  "            Only text is required. Up to " + GOAL_ITEMS + " requirements and " + GOAL_ITEMS + " sources. A new goal replaces the old one.",
+  "            [--context=<id>]: without it, the goal goes on the current context.",
+  "            --remove=yes removes the goal instead.",
   "",
   "Every command but history takes --session=<id> when the session id isn't in the environment.",
   "",
@@ -192,59 +192,59 @@ const isText = (value) => typeof value === "string" && value !== "";
 
 // The fields of a context this version knows. Others, such as ones a newer version adds, are kept
 // as they are, so this copy of the script doesn't drop them from the shared file.
-const CONTEXT_KEYS = ["id", "kind", "path", "repo", "site", "sitePath", "environment", "inferredFrom", "sites", "firstUsedAt", "lastUsedAt", "uses", "brief"];
+const CONTEXT_KEYS = ["id", "kind", "path", "repo", "site", "sitePath", "environment", "inferredFrom", "sites", "firstUsedAt", "lastUsedAt", "uses", "goal"];
 
 function unknownFields(context) {
   return Object.fromEntries(Object.entries(context).filter(([key]) => !CONTEXT_KEYS.includes(key)));
 }
 
-// Says what is wrong with a brief, or returns null. Input and the saved file share these limits,
-// so a brief that was accepted always reads back.
-function briefProblem(brief) {
-  if (!brief || typeof brief !== "object" || Array.isArray(brief)) return "The brief must be a JSON object.";
+// Says what is wrong with a goal, or returns null. Input and the saved file share these limits,
+// so a goal that was accepted always reads back.
+function goalProblem(goal) {
+  if (!goal || typeof goal !== "object" || Array.isArray(goal)) return "The goal must be a JSON object.";
   const textProblem = (name, value, limit) => {
-    if (typeof value !== "string") return name + " must be text.";
+    if (typeof value !== "string") return name + " must be a string.";
     if (value.trim() === "") return name + " is empty.";
     if (value.length > limit) return name + " is " + value.length + " characters long; the limit is " + limit + ".";
     return null;
   };
   const listProblem = (name, value) => {
-    if (!Array.isArray(value)) return name + " must be a list of text.";
-    if (value.length > BRIEF_ITEMS) return name + " has " + value.length + " items; the limit is " + BRIEF_ITEMS + ".";
+    if (!Array.isArray(value)) return name + " must be a list of strings.";
+    if (value.length > GOAL_ITEMS) return name + " has " + value.length + " items; the limit is " + GOAL_ITEMS + ".";
     for (const [index, item] of value.entries()) {
-      const problem = textProblem(name + " item " + (index + 1), item, BRIEF_ITEM_LIMIT);
+      const problem = textProblem(name + " item " + (index + 1), item, GOAL_ITEM_LIMIT);
       if (problem) return problem;
     }
     return null;
   };
-  return textProblem("goal", brief.goal, BRIEF_TEXT_LIMIT)
-    || (brief.requirements === undefined ? null : listProblem("requirements", brief.requirements))
-    || (brief.doneWhen === undefined || brief.doneWhen === null ? null : textProblem("doneWhen", brief.doneWhen, BRIEF_TEXT_LIMIT))
-    || (brief.sources === undefined ? null : listProblem("sources", brief.sources));
+  return textProblem("text", goal.text, GOAL_TEXT_LIMIT)
+    || (goal.requirements === undefined ? null : listProblem("requirements", goal.requirements))
+    || (goal.doneWhen === undefined || goal.doneWhen === null ? null : textProblem("doneWhen", goal.doneWhen, GOAL_TEXT_LIMIT))
+    || (goal.sources === undefined ? null : listProblem("sources", goal.sources));
 }
 
-// Only the fields a brief has, in a stable order. at and client are added when it is saved.
-function briefFields(brief) {
+// Only the fields a goal has, in a stable order. at and client are added when it is saved.
+function goalFields(goal) {
   return {
-    goal: brief.goal.trim(),
-    requirements: (brief.requirements || []).map((item) => item.trim()),
-    doneWhen: isText(brief.doneWhen) ? brief.doneWhen.trim() : null,
-    sources: (brief.sources || []).map((item) => item.trim()),
+    text: goal.text.trim(),
+    requirements: (goal.requirements || []).map((item) => item.trim()),
+    doneWhen: isText(goal.doneWhen) ? goal.doneWhen.trim() : null,
+    sources: (goal.sources || []).map((item) => item.trim()),
   };
 }
 
-// A saved brief is kept only when it is whole; a broken one is set aside without losing its context.
-function cleanBrief(brief) {
-  if (brief === undefined || brief === null) return { brief: null, broken: false };
-  if (briefProblem(brief) || !isText(brief.at)) return { brief: null, broken: true };
-  const client = brief.client && typeof brief.client === "object" && !Array.isArray(brief.client) ? brief.client : null;
-  return { brief: { ...briefFields(brief), at: brief.at, client }, broken: false };
+// A saved goal is kept only when it is whole; a broken one is set aside without losing its context.
+function cleanGoal(goal) {
+  if (goal === undefined || goal === null) return { goal: null, broken: false };
+  if (goalProblem(goal) || !isText(goal.at)) return { goal: null, broken: true };
+  const client = goal.client && typeof goal.client === "object" && !Array.isArray(goal.client) ? goal.client : null;
+  return { goal: { ...goalFields(goal), at: goal.at, client }, broken: false };
 }
 
 // Drops entries that miss a required field, so a hand-edited or partly written file can still be read.
 function cleanState(state) {
   let dropped = 0;
-  let brokenBriefs = 0;
+  let brokenGoals = 0;
   const keep = (items, isValid) => {
     const list = Array.isArray(items) ? items : [];
     const valid = list.filter((item) => item && typeof item === "object" && isValid(item));
@@ -262,12 +262,12 @@ function cleanState(state) {
         firstUsedAt: isText(c.firstUsedAt) ? c.firstUsedAt : null,
         lastUsedAt: isText(c.lastUsedAt) ? c.lastUsedAt : null,
         uses: Number.isInteger(c.uses) && c.uses > 0 ? c.uses : 0,
-        brief: null,
+        goal: null,
         ...unknownFields(c),
       };
-      const cleaned = cleanBrief(c.brief);
-      context.brief = cleaned.brief;
-      if (cleaned.broken) brokenBriefs += 1;
+      const cleaned = cleanGoal(c.goal);
+      context.goal = cleaned.goal;
+      if (cleaned.broken) brokenGoals += 1;
       if (!context.sites.includes(context.sitePath)) context.sites.push(context.sitePath);
       return context;
     });
@@ -276,8 +276,8 @@ function cleanState(state) {
   next.waypoints = keep(state.waypoints, (w) => isText(w.id) && isText(w.context) && isText(w.at) && isText(w.note) && ids.has(w.context));
   next.history = keep(state.history, (h) => isText(h.at) && isText(h.action)).map((h) => ({ ...h, context: isText(h.context) ? h.context : null }));
   next.current = isText(state.current) ? state.current : null;
-  if (brokenBriefs > 0) {
-    readNotes.push("Ignored " + brokenBriefs + " saved " + (brokenBriefs === 1 ? "brief" : "briefs") + " with missing or invalid fields. Their contexts are kept, and the brief is removed at the next change.");
+  if (brokenGoals > 0) {
+    readNotes.push("Ignored " + brokenGoals + " saved " + (brokenGoals === 1 ? "goal" : "goals") + " with missing or invalid fields. Their contexts are kept, and the goal is removed at the next change.");
   }
   if (dropped > 0) readNotes.push("Skipped " + dropped + " saved " + (dropped === 1 ? "entry" : "entries") + " with missing or invalid fields. They are removed at the next change.");
   return next;
@@ -522,8 +522,8 @@ function set(file, options, client) {
     id: context.id, kind: context.kind, path: context.path, repo: context.repo,
     site: context.site, sitePath: context.sitePath, environment: context.environment, inferredFrom: context.inferredFrom,
     sites: context.sites, firstUsedAt: context.firstUsedAt, lastUsedAt: context.lastUsedAt, uses: context.uses,
-    // Selecting a context again must not lose its brief.
-    brief: context.brief || null,
+    // Selecting a context again must not lose its goal.
+    goal: context.goal || null,
     ...unknownFields(context),
   };
   state.contexts[state.contexts.indexOf(context)] = ordered;
@@ -641,47 +641,49 @@ function readStdin() {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-// Reads the brief before the lock is taken, so a slow writer on stdin can't hold the lock,
+// Reads the goal before the lock is taken, so a slow writer on stdin can't hold the lock,
 // and checks it first, so bad input never reaches the saved file.
-function readBriefInput() {
+function readGoalInput() {
   // tty.isatty doesn't open process.stdin, so it tells a terminal apart without touching the stream.
-  if (tty.isatty(0)) throw new Error("brief reads the brief as JSON on stdin, and none was given. Pipe it in or use a heredoc.");
+  if (tty.isatty(0)) throw new Error("goal reads the goal as JSON on stdin, and none was given. Pipe it in or use a heredoc.");
   const text = readStdin();
-  if (text.trim() === "") throw new Error("brief needs the brief as JSON on stdin, and stdin was empty.");
+  if (text.trim() === "") throw new Error("goal needs the goal as JSON on stdin, and stdin was empty.");
   let input;
   try {
     input = JSON.parse(text);
   } catch {
-    throw new Error("The brief on stdin is not valid JSON.");
+    throw new Error("The goal on stdin is not valid JSON.");
   }
-  const problem = briefProblem(input);
-  if (problem) throw new Error(problem + " Nothing was changed.");
   // Refuse unknown keys, so a misspelled field such as done_when isn't lost without a word.
-  const unknown = Object.keys(input).filter((key) => !BRIEF_KEYS.includes(key));
+  // Checked first, so that a goal key, as in the old format, gets a hint instead of "text must be a string".
+  const unknown = input && typeof input === "object" && !Array.isArray(input) ? Object.keys(input).filter((key) => !GOAL_KEYS.includes(key)) : [];
   if (unknown.length > 0) {
-    throw new Error("The brief has unknown fields: " + unknown.join(", ") + ". Use only " + BRIEF_KEYS.join(", ") + ". Nothing was changed.");
+    const hint = unknown.includes("goal") ? " The goal's sentence goes in text." : "";
+    throw new Error("The goal has unknown fields: " + unknown.join(", ") + ". Use only " + GOAL_KEYS.join(", ") + "." + hint + " Nothing was changed.");
   }
-  return briefFields(input);
+  const problem = goalProblem(input);
+  if (problem) throw new Error(problem + " Nothing was changed.");
+  return goalFields(input);
 }
 
-function brief(file, options, client) {
-  if (options.remove !== undefined && options.remove !== "yes") throw new Error("Use --remove=yes to remove the brief.");
+function goal(file, options, client) {
+  if (options.remove !== undefined && options.remove !== "yes") throw new Error("Use --remove=yes to remove the goal.");
   assertContextOption(options);
   const state = readForWrite(file);
   // The same choice of context as save.
   const context = targetContext(state, options);
-  const previous = context.brief;
+  const previous = context.goal;
   if (options.remove === "yes") {
-    if (!previous) return { ...contextAndCurrent(state, context, client), removed: null, notes: ["This context has no brief, so nothing was changed."] };
-    context.brief = null;
-    record(state, "brief-remove", context.id, client);
+    if (!previous) return { ...contextAndCurrent(state, context, client), removed: null, notes: ["This context has no goal, so nothing was changed."] };
+    context.goal = null;
+    record(state, "goal-remove", context.id, client);
     writeState(file, state);
     return { ...contextAndCurrent(state, context, client), removed: previous, notes: [] };
   }
   const stamp = now();
-  context.brief = { ...options.brief, at: stamp, client };
+  context.goal = { ...options.goal, at: stamp, client };
   context.lastUsedAt = stamp;
-  record(state, "brief", context.id, client);
+  record(state, "goal", context.id, client);
   writeState(file, state);
   return { ...contextAndCurrent(state, context, client), replaced: previous, notes: [] };
 }
@@ -706,17 +708,17 @@ function main() {
     process.stdout.write(HELP);
     return;
   }
-  const handlers = { show, list, history, set, save, clear, forget, brief };
+  const handlers = { show, list, history, set, save, clear, forget, goal };
   if (!Object.hasOwn(handlers, command ?? "")) {
     const names = Object.keys(handlers).join(", ");
     throw new Error((command ? "Unknown command \"" + command + "\"" : "Missing a command") + ". Use " + names + ", or --help.");
   }
   const options = parseOptions(command, args);
-  if (command === "brief") assertContextOption(options);
-  if (command === "brief" && options.remove === undefined) options.brief = readBriefInput();
+  if (command === "goal") assertContextOption(options);
+  if (command === "goal" && options.remove === undefined) options.goal = readGoalInput();
   const file = getStateFile();
   const client = getClient(options.session);
-  const writes = ["set", "save", "clear", "forget", "brief"].includes(command);
+  const writes = ["set", "save", "clear", "forget", "goal"].includes(command);
   const result = writes ? withLock(file, () => handlers[command](file, options, client)) : handlers[command](file, options, client);
   const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...result, notes: [...(result.notes || []), ...readNotes] };
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");

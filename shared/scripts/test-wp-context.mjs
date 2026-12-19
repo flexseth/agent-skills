@@ -1,5 +1,5 @@
 // Tests for skills/wp-context/scripts/wp_context.mjs: one case per Copilot finding on PR #12,
-// then the brief command, which stores the goal and requirements of the work on a context.
+// then the goal command, which stores the goal and requirements of the work on a context.
 // Each case runs the real script with HOME and WP_CONTEXT_FILE in a new temporary folder.
 // Run with: node --test shared/scripts/test-wp-context.mjs
 import assert from "node:assert/strict";
@@ -454,96 +454,97 @@ test("review 3: a shared worktree stays selectable when its last site is deleted
   assert.equal(shared().selectable, false);
 });
 
-// brief reads its JSON on stdin.
+// goal reads its JSON on stdin.
 function runWithInput(box, input, ...args) {
   const result = spawnSync(process.execPath, [SCRIPT, ...args], { env: box.env, encoding: "utf8", cwd: box.home, input });
   return { status: result.status, stderr: result.stderr, json: result.status === 0 ? JSON.parse(result.stdout) : null };
 }
 
-const BRIEF = { goal: "Build a pricing table block", requirements: ["Three columns", "A highlighted plan"], doneWhen: "The block renders on the front end", sources: ["user"] };
+const GOAL = { text: "Build a pricing table block", requirements: ["Three columns", "A highlighted plan"], doneWhen: "The block renders on the front end", sources: ["user"] };
 
-function saveBrief(box, brief, ...args) {
-  const result = runWithInput(box, JSON.stringify(brief), "brief", ...args);
+function saveGoal(box, goal, ...args) {
+  const result = runWithInput(box, JSON.stringify(goal), "goal", ...args);
   assert.equal(result.status, 0, result.stderr);
   return result.json;
 }
 
-test("brief: stores the brief, and show returns it", () => {
+test("goal: stores the goal, and show returns it", () => {
   const box = sandbox();
   const id = select(box, "alpha");
-  const saved = saveBrief(box, BRIEF);
+  const saved = saveGoal(box, GOAL);
   assert.equal(saved.context.id, id);
   assert.equal(saved.current.id, id);
   assert.equal(saved.replaced, null);
   const shown = run(box, "show").json;
-  const { at, client, ...fields } = shown.current.brief;
-  assert.deepEqual(fields, BRIEF);
+  const { at, client, ...fields } = shown.current.goal;
+  assert.deepEqual(fields, GOAL);
   assert.ok(at);
   // The client depends on the tool running the tests, so only its shape is checked.
   assert.ok(client && "name" in client && "session" in client);
-  assert.deepEqual(shown.recent[0].brief, shown.current.brief);
+  assert.deepEqual(shown.recent[0].goal, shown.current.goal);
 });
 
-test("brief: an 11th requirement or an over-long one is refused, and the file is unchanged", () => {
+test("goal: an 11th requirement or an over-long one is refused, and the file is unchanged", () => {
   const box = sandbox();
   select(box, "alpha");
-  saveBrief(box, BRIEF);
+  saveGoal(box, GOAL);
   const before = fs.readFileSync(box.file, "utf8");
   const eleven = Array.from({ length: 11 }, (_, i) => "Requirement " + (i + 1));
   const cases = [
-    [{ ...BRIEF, requirements: eleven }, /requirements has 11 items; the limit is 10/],
-    [{ ...BRIEF, requirements: ["x".repeat(201)] }, /requirements item 1 is 201 characters long; the limit is 200/],
-    [{ ...BRIEF, goal: "x".repeat(301) }, /goal is 301 characters long; the limit is 300/],
-    [{ requirements: ["No goal"] }, /goal must be text/],
-    [{ ...BRIEF, done_when: "misspelled" }, /unknown fields: done_when/],
+    [{ ...GOAL, requirements: eleven }, /requirements has 11 items; the limit is 10/],
+    [{ ...GOAL, requirements: ["x".repeat(201)] }, /requirements item 1 is 201 characters long; the limit is 200/],
+    [{ ...GOAL, text: "x".repeat(301) }, /text is 301 characters long; the limit is 300/],
+    [{ requirements: ["No text"] }, /text must be a string/],
+    [{ goal: "The old key" }, /unknown fields: goal\. .*The goal's sentence goes in text/],
+    [{ ...GOAL, done_when: "misspelled" }, /unknown fields: done_when/],
   ];
-  for (const [brief, message] of cases) {
-    const result = runWithInput(box, JSON.stringify(brief), "brief");
+  for (const [goal, message] of cases) {
+    const result = runWithInput(box, JSON.stringify(goal), "goal");
     assert.equal(result.status, 1);
     assert.match(result.stderr, message);
     assert.equal(fs.readFileSync(box.file, "utf8"), before);
   }
-  const notJson = runWithInput(box, "{goal:", "brief");
+  const notJson = runWithInput(box, "{text:", "goal");
   assert.equal(notJson.status, 1);
   assert.match(notJson.stderr, /not valid JSON/);
   assert.equal(fs.readFileSync(box.file, "utf8"), before);
 });
 
-test("brief: a second brief replaces the first and adds a history entry", () => {
+test("goal: a second goal replaces the first and adds a history entry", () => {
   const box = sandbox();
   select(box, "alpha");
-  saveBrief(box, BRIEF);
-  const second = saveBrief(box, { goal: "Add a settings page" });
-  assert.equal(second.replaced.goal, BRIEF.goal);
-  assert.equal(second.context.brief.goal, "Add a settings page");
-  assert.deepEqual(second.context.brief.requirements, []);
-  assert.equal(second.context.brief.doneWhen, null);
+  saveGoal(box, GOAL);
+  const second = saveGoal(box, { text: "Add a settings page" });
+  assert.equal(second.replaced.text, GOAL.text);
+  assert.equal(second.context.goal.text, "Add a settings page");
+  assert.deepEqual(second.context.goal.requirements, []);
+  assert.equal(second.context.goal.doneWhen, null);
   const actions = run(box, "history").json.history.map((h) => h.action);
-  assert.deepEqual(actions.slice(0, 2), ["brief", "brief"]);
+  assert.deepEqual(actions.slice(0, 2), ["goal", "goal"]);
 });
 
-test("brief: selecting the same site again keeps the brief", () => {
+test("goal: selecting the same site again keeps the goal", () => {
   const box = sandbox();
   select(box, "alpha");
-  saveBrief(box, BRIEF);
+  saveGoal(box, GOAL);
   select(box, "beta");
   select(box, "alpha");
-  assert.equal(run(box, "show").json.current.brief.goal, BRIEF.goal);
+  assert.equal(run(box, "show").json.current.goal.text, GOAL.text);
 });
 
-test("brief: forget removes the brief with its context", () => {
+test("goal: forget removes the goal with its context", () => {
   const box = sandbox();
   const id = select(box, "alpha");
-  saveBrief(box, BRIEF);
+  saveGoal(box, GOAL);
   const forgotten = run(box, "forget", "--context=" + id);
   assert.equal(forgotten.status, 0, forgotten.stderr);
-  assert.equal(forgotten.json.forgotten.brief.goal, BRIEF.goal);
+  assert.equal(forgotten.json.forgotten.goal.text, GOAL.text);
   const saved = JSON.parse(fs.readFileSync(box.file, "utf8"));
   assert.equal(saved.contexts.length, 0);
   assert.ok(!fs.readFileSync(box.file, "utf8").includes("pricing table"));
 });
 
-test("brief: a file with no brief still reads, and a broken brief is set aside without losing its context", () => {
+test("goal: a file with no goal still reads, and a broken goal is set aside without losing its context", () => {
   const box = sandbox();
   const site = makeSite(box, "alpha");
   const context = { id: "s-0000000001", kind: "site", path: site, site: "alpha", sitePath: site, environment: "web-root", inferredFrom: "flag", sites: [site], lastUsedAt: "2026-12-01T00:00:00.000Z", uses: 1 };
@@ -554,58 +555,58 @@ test("brief: a file with no brief still reads, and a broken brief is set aside w
   const plain = run(box, "show");
   assert.equal(plain.status, 0, plain.stderr);
   assert.equal(plain.json.recent.length, 1);
-  assert.equal(plain.json.recent[0].brief, null);
+  assert.equal(plain.json.recent[0].goal, null);
   assert.deepEqual(plain.json.notes, ["No context is current."]);
 
-  write([{ ...context, brief: { goal: "", requirements: "not a list" } }]);
+  write([{ ...context, goal: { text: "", requirements: "not a list" } }]);
   const broken = run(box, "show");
   assert.equal(broken.status, 0, broken.stderr);
   assert.equal(broken.json.recent.length, 1);
-  assert.equal(broken.json.recent[0].brief, null);
-  assert.match(broken.json.notes.join(" "), /Ignored 1 saved brief/);
+  assert.equal(broken.json.recent[0].goal, null);
+  assert.match(broken.json.notes.join(" "), /Ignored 1 saved goal/);
 });
 
-test("brief: an unknown --context fails and changes nothing", () => {
+test("goal: an unknown --context fails and changes nothing", () => {
   const box = sandbox();
   select(box, "alpha");
   const before = fs.readFileSync(box.file, "utf8");
-  const result = runWithInput(box, JSON.stringify(BRIEF), "brief", "--context=s-0000000000");
+  const result = runWithInput(box, JSON.stringify(GOAL), "goal", "--context=s-0000000000");
   assert.equal(result.status, 1);
   assert.match(result.stderr, /No saved context has the id/);
   assert.equal(fs.readFileSync(box.file, "utf8"), before);
 });
 
-test("brief: --context puts the brief on that context, not the current one", () => {
+test("goal: --context puts the goal on that context, not the current one", () => {
   const box = sandbox();
   const a = select(box, "alpha");
   const b = select(box, "beta");
-  const saved = saveBrief(box, BRIEF, "--context=" + a);
+  const saved = saveGoal(box, GOAL, "--context=" + a);
   assert.equal(saved.context.id, a);
   assert.equal(saved.current.id, b);
   const listed = run(box, "list").json;
   assert.equal(listed.current, b);
-  assert.equal(listed.contexts.find((c) => c.id === a).brief.goal, BRIEF.goal);
-  assert.equal(listed.contexts.find((c) => c.id === b).brief, null);
+  assert.equal(listed.contexts.find((c) => c.id === a).goal.text, GOAL.text);
+  assert.equal(listed.contexts.find((c) => c.id === b).goal, null);
 });
 
-test("brief: --remove=yes removes the brief and records it", () => {
+test("goal: --remove=yes removes the goal and records it", () => {
   const box = sandbox();
   const id = select(box, "alpha");
-  saveBrief(box, BRIEF);
-  const removed = run(box, "brief", "--remove=yes", "--context=" + id);
+  saveGoal(box, GOAL);
+  const removed = run(box, "goal", "--remove=yes", "--context=" + id);
   assert.equal(removed.status, 0, removed.stderr);
-  assert.equal(removed.json.removed.goal, BRIEF.goal);
-  assert.equal(run(box, "show").json.current.brief, null);
-  assert.equal(run(box, "history").json.history[0].action, "brief-remove");
-  const again = run(box, "brief", "--remove=yes");
+  assert.equal(removed.json.removed.text, GOAL.text);
+  assert.equal(run(box, "show").json.current.goal, null);
+  assert.equal(run(box, "history").json.history[0].action, "goal-remove");
+  const again = run(box, "goal", "--remove=yes");
   assert.equal(again.status, 0, again.stderr);
-  assert.match(again.json.notes.join(" "), /has no brief/);
-  const wrong = run(box, "brief", "--remove=no");
+  assert.match(again.json.notes.join(" "), /has no goal/);
+  const wrong = run(box, "goal", "--remove=no");
   assert.equal(wrong.status, 1);
   assert.match(wrong.stderr, /--remove=yes/);
 });
 
-test("format: a context field this version doesn't know is kept through a brief and its removal", () => {
+test("format: a context field this version doesn't know is kept through a goal and its removal", () => {
   const box = sandbox();
   const id = select(box, "alpha");
   const future = { kept: ["as", "is"], n: 1 };
@@ -613,39 +614,39 @@ test("format: a context field this version doesn't know is kept through a brief 
   state.contexts[0].futureField = future;
   fs.writeFileSync(box.file, JSON.stringify(state));
   const saved = () => JSON.parse(fs.readFileSync(box.file, "utf8")).contexts.find((c) => c.id === id);
-  saveBrief(box, BRIEF, "--context=" + id);
+  saveGoal(box, GOAL, "--context=" + id);
   assert.deepEqual(saved().futureField, future);
-  assert.equal(saved().brief.goal, BRIEF.goal);
-  const removed = run(box, "brief", "--remove=yes", "--context=" + id);
+  assert.equal(saved().goal.text, GOAL.text);
+  const removed = run(box, "goal", "--remove=yes", "--context=" + id);
   assert.equal(removed.status, 0, removed.stderr);
   assert.deepEqual(saved().futureField, future);
 });
 
-test("brief: an empty --context fails instead of using the current context, also with --remove=yes", () => {
+test("goal: an empty --context fails instead of using the current context, also with --remove=yes", () => {
   const box = sandbox();
   select(box, "alpha");
-  saveBrief(box, BRIEF);
+  saveGoal(box, GOAL);
   const before = fs.readFileSync(box.file, "utf8");
-  const empty = runWithInput(box, JSON.stringify({ goal: "Another goal" }), "brief", "--context=");
+  const empty = runWithInput(box, JSON.stringify({ text: "Another goal" }), "goal", "--context=");
   assert.equal(empty.status, 1);
   assert.match(empty.stderr, /--context needs a context id/);
-  const remove = run(box, "brief", "--remove=yes", "--context=");
+  const remove = run(box, "goal", "--remove=yes", "--context=");
   assert.equal(remove.status, 1);
   assert.match(remove.stderr, /--context needs a context id/);
   assert.equal(fs.readFileSync(box.file, "utf8"), before);
   // Without --context, the current context is used, as with save.
-  const plain = saveBrief(box, { goal: "Another goal" });
-  assert.equal(plain.context.brief.goal, "Another goal");
+  const plain = saveGoal(box, { text: "Another goal" });
+  assert.equal(plain.context.goal.text, "Another goal");
 });
 
-test("brief: reads stdin from a pipe whose writer is slow", () => {
+test("goal: reads stdin from a pipe whose writer is slow", () => {
   const box = sandbox();
   const id = select(box, "alpha");
   // The writer waits a second, so the pipe is still empty when the script starts to read.
-  const command = '{ sleep 1; printf "%s" "$0"; } | "$1" "$2" brief';
-  const result = spawnSync("sh", ["-c", command, JSON.stringify(BRIEF), process.execPath, SCRIPT], { env: box.env, encoding: "utf8", cwd: box.home });
+  const command = '{ sleep 1; printf "%s" "$0"; } | "$1" "$2" goal';
+  const result = spawnSync("sh", ["-c", command, JSON.stringify(GOAL), process.execPath, SCRIPT], { env: box.env, encoding: "utf8", cwd: box.home });
   assert.equal(result.status, 0, result.stderr);
   const json = JSON.parse(result.stdout);
   assert.equal(json.context.id, id);
-  assert.equal(json.context.brief.goal, BRIEF.goal);
+  assert.equal(json.context.goal.text, GOAL.text);
 });
