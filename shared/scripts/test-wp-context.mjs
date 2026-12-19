@@ -779,15 +779,20 @@ test("launch folder: save reads it from the tool's process, not the folder save 
   try {
     fakePs(box, claudeAt(tool.pid));
     const id = select(box, "alpha");
+    // Reported before a save needs it.
+    assert.equal(runIn(box, elsewhere, "show").json.launchDir, launch);
     const saved = runIn(box, elsewhere, "save", "--context=" + id, "--note=x", "--session=abc");
     assert.equal(saved.status, 0, saved.stderr);
     assert.deepEqual(saved.json.client, { name: "claude-code", session: "abc" });
+    assert.equal(saved.json.launchDir, launch);
+    assert.deepEqual(saved.json.notes, []);
     assert.equal(saved.json.waypoint.launchDir, launch);
     assert.equal(saved.json.waypoint.cwd, elsewhere);
     assert.equal(saved.json.context.latestWaypoint.resume, "cd '" + launch + "' && claude --resume 'abc'");
     // The folder read from the process wins over --launch-dir.
     const given = runIn(box, elsewhere, "save", "--context=" + id, "--note=y", "--session=abc", "--launch-dir=" + elsewhere);
     assert.equal(given.status, 0, given.stderr);
+    assert.equal(given.json.launchDir, launch);
     assert.equal(given.json.waypoint.launchDir, launch);
   } finally {
     tool.kill();
@@ -832,6 +837,58 @@ test("launch folder: a waypoint without one still resumes from its cwd", () => {
     changeWaypoint(box, change);
     assert.equal(run(box, "show").json.current.latestWaypoint.resume, fromCwd);
   }
+});
+
+test("launch folder: every command but history reports it, as --launch-dir gives it or as null", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const site = makeSite(box, "alpha");
+  const launch = path.join(box.home, "launch");
+  fs.mkdirSync(launch);
+  const commands = [
+    ["set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag"],
+    ["show"], ["list"], ["save", "--note=x"], ["goal"], ["clear"],
+    // forget removes the context, so the next round starts again with set.
+    ["forget", "--context=alpha"],
+  ];
+  for (const [given, expected] of [[[], null], [["--launch-dir=" + launch], launch]]) {
+    for (const args of commands) {
+      const result = args[0] === "goal" ? runWithInput(box, JSON.stringify(GOAL), ...args, ...given) : run(box, ...args, ...given);
+      assert.equal(result.status, 0, args[0] + ": " + result.stderr);
+      assert.equal(result.json.launchDir, expected, args[0]);
+    }
+  }
+  const history = run(box, "history");
+  assert.equal(history.status, 0, history.stderr);
+  assert.ok(!("launchDir" in history.json));
+  assert.equal(run(box, "history", "--launch-dir=" + launch).status, 1);
+});
+
+test("launch folder: with a session variable but no process, as on Windows, save says it isn't known", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  box.env = { ...box.env, CLAUDE_CODE_SESSION_ID: "abc" };
+  const launch = path.join(box.home, "launch");
+  const elsewhere = path.join(box.home, "elsewhere");
+  for (const folder of [launch, elsewhere]) fs.mkdirSync(folder);
+  const id = select(box, "alpha");
+  // The client is named from the variable, so only launchDir shows what is missing.
+  const shown = run(box, "show");
+  assert.deepEqual(shown.json.client, { name: "claude-code", session: "abc" });
+  assert.equal(shown.json.launchDir, null);
+  const unknown = runIn(box, elsewhere, "save", "--context=" + id, "--note=x");
+  assert.equal(unknown.status, 0, unknown.stderr);
+  assert.equal(unknown.json.launchDir, null);
+  assert.equal(unknown.json.waypoint.launchDir, null);
+  assert.deepEqual(unknown.json.notes, [
+    "The folder this session started in isn't known, so a resume command for this waypoint starts in the folder save ran in, "
+    + elsewhere + ". Pass --launch-dir=<folder> to set the folder the session started in.",
+  ]);
+  assert.equal(unknown.json.context.latestWaypoint.resume, "cd '" + elsewhere + "' && claude --resume 'abc'");
+  const known = runIn(box, elsewhere, "save", "--context=" + id, "--note=y", "--launch-dir=" + launch);
+  assert.equal(known.status, 0, known.stderr);
+  assert.equal(known.json.launchDir, launch);
+  assert.equal(known.json.waypoint.launchDir, launch);
+  assert.deepEqual(known.json.notes, []);
+  assert.equal(known.json.context.latestWaypoint.resume, "cd '" + launch + "' && claude --resume 'abc'");
 });
 
 test("resume: a session id that starts with - or holds a control character, or a folder with one, gives no command", () => {

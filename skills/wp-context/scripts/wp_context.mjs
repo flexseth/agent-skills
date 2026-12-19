@@ -88,6 +88,7 @@ const HELP = [
   "                         above the script, as on Windows.",
   "  --launch-dir=<folder>  the folder the session started in, when it can't be read from that process.",
   "                         save keeps it with the waypoint, so the resume command starts there.",
+  "These commands report launchDir in their output: the folder the session started in, or null when it isn't known.",
   "",
   "State is stored in ~/.wp-agent-skills/contexts.json, or in the file named by WP_CONTEXT_FILE.",
   "",
@@ -648,7 +649,11 @@ function save(file, options, client) {
   context.lastUsedAt = stamp;
   record(state, "save", context.id, client, site.site);
   writeState(file, state);
-  return { ...contextAndCurrent(state, context, client), waypoint, notes: [] };
+  const notes = waypoint.launchDir ? [] : [
+    "The folder this session started in isn't known, so a resume command for this waypoint starts in the folder save ran in, "
+    + waypoint.cwd + ". Pass --launch-dir=<folder> to set the folder the session started in.",
+  ];
+  return { ...contextAndCurrent(state, context, client), waypoint, notes };
 }
 
 function clear(file, options, client) {
@@ -786,11 +791,13 @@ function main() {
   const file = getStateFile();
   const found = findClientProcess();
   const client = getClient(options, found);
-  // Only a waypoint keeps the launch folder, so only save looks it up.
-  if (command === "save") options.launchDir = findLaunchDir(found, options["launch-dir"]);
+  // Every command that takes --launch-dir reports the launch folder, so an agent can pass the option
+  // before a save needs it. save keeps it with the waypoint. It is kept out of client, which is stored.
+  if (COMMANDS[command].includes("launch-dir")) options.launchDir = findLaunchDir(found, options["launch-dir"]);
+  const launch = options.launchDir === undefined ? {} : { launchDir: options.launchDir };
   const writes = ["set", "save", "clear", "forget", "goal"].includes(command);
   const result = writes ? withLock(file, () => handlers[command](file, options, client)) : handlers[command](file, options, client);
-  const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...result, notes: [...(result.notes || []), ...readNotes] };
+  const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...launch, ...result, notes: [...(result.notes || []), ...readNotes] };
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 }
 
