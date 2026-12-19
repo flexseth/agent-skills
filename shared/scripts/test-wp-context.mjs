@@ -35,6 +35,19 @@ function runIn(box, cwd, ...args) {
   return { status: result.status, stderr: result.stderr, json: result.status === 0 ? JSON.parse(result.stdout) : null };
 }
 
+// The script finds the tool running it by asking ps about the processes above it, one at a time, with
+// "ps -o ppid=,args= -p <pid>". A fake ps first on PATH makes a case run the same inside Claude Code,
+// which is a real parent, and on CI, which has none.
+function fakePs(box, script) {
+  const bin = path.join(box.home, "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\n" + script + "\n", { mode: 0o755 });
+  box.env = { ...box.env, PATH: bin + path.delimiter + box.env.PATH };
+  return box;
+}
+
+const NO_PROCESS = "exit 1";
+
 function makeSite(box, name) {
   const folder = path.join(box.home, "sites", name);
   fs.mkdirSync(path.join(folder, "wp-content", "plugins"), { recursive: true });
@@ -682,4 +695,53 @@ test("goal: reads stdin from a pipe whose writer is slow", () => {
   const json = JSON.parse(result.stdout);
   assert.equal(json.context.id, id);
   assert.equal(json.context.goal.text, GOAL.text);
+});
+
+test("client: --client names the tool when no process is found, so the waypoint gets a resume command", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const id = select(box, "alpha");
+  // A session id alone has no tool to resume it with.
+  const unnamed = run(box, "save", "--context=" + id, "--note=x", "--session=abc");
+  assert.equal(unnamed.status, 0, unnamed.stderr);
+  assert.deepEqual(unnamed.json.client, { name: null, session: "abc" });
+  assert.equal(unnamed.json.context.latestWaypoint.resume, null);
+  const named = run(box, "save", "--context=" + id, "--note=y", "--session=abc", "--client=codex");
+  assert.equal(named.status, 0, named.stderr);
+  assert.deepEqual(named.json.client, { name: "codex", session: "abc" });
+  assert.deepEqual(named.json.waypoint.client, { name: "codex", session: "abc" });
+  const resume = "cd '" + box.home + "' && codex resume 'abc'";
+  assert.equal(named.json.context.latestWaypoint.resume, resume);
+  assert.equal(run(box, "show").json.current.latestWaypoint.resume, resume);
+});
+
+test("client: --client comes before the session variables, and takes its session id from its own", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  box.env = { ...box.env, CODEX_THREAD_ID: "codex-1", CLAUDE_CODE_SESSION_ID: "claude-1" };
+  assert.deepEqual(run(box, "show").json.client, { name: "codex", session: "codex-1" });
+  assert.deepEqual(run(box, "show", "--client=claude-code").json.client, { name: "claude-code", session: "claude-1" });
+  assert.deepEqual(run(box, "show", "--client=claude-code", "--session=abc").json.client, { name: "claude-code", session: "abc" });
+});
+
+test("client: a tool process found above the script wins over --client", () => {
+  const box = fakePs(sandbox(), 'echo "1 claude"');
+  const shown = run(box, "show", "--client=codex", "--session=abc");
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.deepEqual(shown.json.client, { name: "claude-code", session: "abc" });
+});
+
+test("client: an unknown --client is refused and changes nothing", () => {
+  const box = fakePs(sandbox(), NO_PROCESS);
+  const site = makeSite(box, "alpha");
+  const first = run(box, "set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag", "--client=nonsense");
+  assert.equal(first.status, 1);
+  assert.match(first.stderr, /Unknown --client value "nonsense"\. Use one of: claude-code, codex\./);
+  assert.ok(!fs.existsSync(box.file));
+  const id = select(box, "alpha");
+  const before = fs.readFileSync(box.file, "utf8");
+  for (const [option, message] of [["--client=nonsense", /Use one of: claude-code, codex\./], ["--client=", /Use one of/]]) {
+    const saved = run(box, "save", "--context=" + id, "--note=x", option);
+    assert.equal(saved.status, 1, option);
+    assert.match(saved.stderr, message);
+    assert.equal(fs.readFileSync(box.file, "utf8"), before);
+  }
 });

@@ -36,15 +36,22 @@ const ENVIRONMENTS = [
 // Only explicit choices are saved. A root found from the cwd or from memory is announced, not stored.
 const INFERRED_FROM = ["flag", "prompt-user"];
 
+// The command that reopens a session in each tool. --client takes the same names.
+const RESUME_COMMANDS = { "claude-code": "claude --resume ", codex: "codex resume " };
+const CLIENTS = Object.keys(RESUME_COMMANDS);
+
+// What the script can't always find itself: which tool runs it, and its session.
+const CLIENT_OPTIONS = ["session", "client"];
+
 const COMMANDS = {
-  show: ["session"],
-  list: ["session"],
+  show: [...CLIENT_OPTIONS],
+  list: [...CLIENT_OPTIONS],
   history: ["limit"],
-  set: ["path", "site", "environment", "inferred-from", "worktree", "session"],
-  save: ["note", "job", "context", "site", "site-path", "session"],
-  clear: ["session"],
-  forget: ["context", "session"],
-  goal: ["context", "remove", "session"],
+  set: ["path", "site", "environment", "inferred-from", "worktree", ...CLIENT_OPTIONS],
+  save: ["note", "job", "context", "site", "site-path", ...CLIENT_OPTIONS],
+  clear: [...CLIENT_OPTIONS],
+  forget: ["context", ...CLIENT_OPTIONS],
+  goal: ["context", "remove", ...CLIENT_OPTIONS],
 };
 
 const HELP = [
@@ -75,7 +82,10 @@ const HELP = [
   "            [--context=<id>]: without it, the goal goes on the current context.",
   "            --remove=yes removes the goal instead.",
   "",
-  "Every command but history takes --session=<id> when the session id isn't in the environment.",
+  "Every command but history takes these, for what the script can't find itself:",
+  "  --session=<id>         the session id, when it isn't in the environment.",
+  "  --client=<name>        the tool running the script, " + CLIENTS.join(" or ") + ", when no such process is found",
+  "                         above the script, as on Windows.",
   "",
   "State is stored in ~/.wp-agent-skills/contexts.json, or in the file named by WP_CONTEXT_FILE.",
   "",
@@ -135,11 +145,20 @@ function findClientProcess() {
   return null;
 }
 
-function getClient(sessionOption) {
+// A process found above the script names the tool. --client is used only when none is found, and comes
+// before the session variables because it is explicit.
+function getClient(options) {
   const ids = { codex: process.env.CODEX_THREAD_ID, "claude-code": process.env.CLAUDE_CODE_SESSION_ID };
-  // Without a process to go by, Codex first: a Codex started from Claude Code inherits CLAUDE_CODE_SESSION_ID.
-  const name = findClientProcess() ?? (ids.codex ? "codex" : ids["claude-code"] ? "claude-code" : null);
-  return { name, session: sessionOption || (name && ids[name]) || null };
+  // Without either, Codex first: a Codex started from Claude Code inherits CLAUDE_CODE_SESSION_ID.
+  const guess = ids.codex ? "codex" : ids["claude-code"] ? "claude-code" : null;
+  const name = findClientProcess() ?? options.client ?? guess;
+  return { name, session: options.session || (name && ids[name]) || null };
+}
+
+// --client stands in for what the script can't find, so a bad value is refused before anything runs,
+// rather than saved.
+function assertClientOptions(options) {
+  if (options.client !== undefined) assertAllowed("client", options.client, CLIENTS);
 }
 
 function shellQuote(value) {
@@ -148,9 +167,8 @@ function shellQuote(value) {
 
 // Claude Code finds a session only from the folder it was started in, so the command starts there.
 function resumeCommand(client, cwd) {
-  const tools = { codex: "codex resume ", "claude-code": "claude --resume " };
-  if (!client || typeof client !== "object" || !isText(client.session) || !Object.hasOwn(tools, client.name)) return null;
-  const command = tools[client.name] + shellQuote(client.session);
+  if (!client || typeof client !== "object" || !isText(client.session) || !Object.hasOwn(RESUME_COMMANDS, client.name)) return null;
+  const command = RESUME_COMMANDS[client.name] + shellQuote(client.session);
   return typeof cwd === "string" && cwd ? "cd " + shellQuote(cwd) + " && " + command : command;
 }
 
@@ -714,10 +732,11 @@ function main() {
     throw new Error((command ? "Unknown command \"" + command + "\"" : "Missing a command") + ". Use " + names + ", or --help.");
   }
   const options = parseOptions(command, args);
+  assertClientOptions(options);
   if (command === "goal") assertContextOption(options);
   if (command === "goal" && options.remove === undefined) options.goal = readGoalInput();
   const file = getStateFile();
-  const client = getClient(options.session);
+  const client = getClient(options);
   const writes = ["set", "save", "clear", "forget", "goal"].includes(command);
   const result = writes ? withLock(file, () => handlers[command](file, options, client)) : handlers[command](file, options, client);
   const report = { tool: { name: "wp_context", version: TOOL_VERSION }, file, client, ...result, notes: [...(result.notes || []), ...readNotes] };
