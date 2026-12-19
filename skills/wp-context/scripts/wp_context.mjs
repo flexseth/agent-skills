@@ -177,6 +177,14 @@ function emptyState() {
 
 const isText = (value) => typeof value === "string" && value !== "";
 
+// The fields of a context this version knows. Others, such as ones a newer version adds, are kept
+// as they are, so this copy of the script doesn't drop them from the shared file.
+const CONTEXT_KEYS = ["id", "kind", "path", "repo", "site", "sitePath", "environment", "inferredFrom", "sites", "firstUsedAt", "lastUsedAt", "uses"];
+
+function unknownFields(context) {
+  return Object.fromEntries(Object.entries(context).filter(([key]) => !CONTEXT_KEYS.includes(key)));
+}
+
 // Drops entries that miss a required field, so a hand-edited or partly written file can still be read.
 function cleanState(state) {
   let dropped = 0;
@@ -197,6 +205,7 @@ function cleanState(state) {
         firstUsedAt: isText(c.firstUsedAt) ? c.firstUsedAt : null,
         lastUsedAt: isText(c.lastUsedAt) ? c.lastUsedAt : null,
         uses: Number.isInteger(c.uses) && c.uses > 0 ? c.uses : 0,
+        ...unknownFields(c),
       };
       if (!context.sites.includes(context.sitePath)) context.sites.push(context.sitePath);
       return context;
@@ -449,6 +458,7 @@ function set(file, options, client) {
     id: context.id, kind: context.kind, path: context.path, repo: context.repo,
     site: context.site, sitePath: context.sitePath, environment: context.environment, inferredFrom: context.inferredFrom,
     sites: context.sites, firstUsedAt: context.firstUsedAt, lastUsedAt: context.lastUsedAt, uses: context.uses,
+    ...unknownFields(context),
   };
   state.contexts[state.contexts.indexOf(context)] = ordered;
   state.current = context.id;

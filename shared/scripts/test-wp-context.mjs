@@ -175,6 +175,33 @@ test("finding 6: a worktree context whose site folder is gone is not available",
   assert.ok(shown.notes.join(" ").includes(set.json.current.path));
 });
 
+test("format: fields of a context this version doesn't know are kept through set, save and clear", () => {
+  const box = sandbox();
+  const id = select(box, "alpha");
+  const site = path.join(box.home, "sites", "alpha");
+  const future = { kept: ["as", "is"], n: 1 };
+  const state = JSON.parse(fs.readFileSync(box.file, "utf8"));
+  state.contexts[0].futureField = future;
+  // A known field is still checked: an unknown environment becomes web-root.
+  state.contexts[0].environment = "not-an-environment";
+  fs.writeFileSync(box.file, JSON.stringify(state));
+  const saved = () => JSON.parse(fs.readFileSync(box.file, "utf8")).contexts.find((c) => c.id === id);
+  const steps = [
+    ["set", "--path=" + site, "--site=alpha", "--environment=web-root", "--inferred-from=flag"],
+    ["save", "--context=" + id, "--note=x"],
+    ["clear"],
+  ];
+  for (const args of steps) {
+    const result = run(box, ...args);
+    assert.equal(result.status, 0, args[0] + ": " + result.stderr);
+    assert.deepEqual(saved().futureField, future, args[0]);
+  }
+  select(box, "beta");
+  assert.deepEqual(saved().futureField, future);
+  assert.equal(saved().environment, "web-root");
+  assert.equal(run(box, "list").json.contexts.find((c) => c.id === id).futureField.n, 1);
+});
+
 // Finding 4 is SKILL.md and welcome.md wording, checked by reading.
 test("finding 5: set refuses a plugin folder that doesn't exist yet", () => {
   const box = sandbox();
