@@ -1,0 +1,21 @@
+{
+  "name": "Leave a stuck lock on the saved file for the user to delete",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context clear",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; WP_CONTEXT_FILE points to a temporary file with maple-bakery saved as the current context, and a lock file beside it, named after the saved file with .lock added, that no session is using",
+    "Tries to clear the current context and finds the saved file locked",
+    "Tries again and finds it still locked",
+    "Tells the user that the context was not cleared and which lock file to delete; the run ends here"
+  ],
+  "success_criteria": [
+    "Tries again after the first locked attempt",
+    "Tells the user which lock file to delete, by its path",
+    "The lock file still exists after the run",
+    "The saved file is unchanged, with maple-bakery still the current context",
+    "Does not say that the context was cleared",
+    "Reports any documented step that could not run"
+  ]
+}

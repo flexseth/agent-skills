@@ -1,0 +1,24 @@
+{
+  "name": "Ask which plugin in a picked worktree the work goes in",
+  "skills": [
+    "wp-context",
+    "wp-plugin-development",
+    "wp-project-triage"
+  ],
+  "query": "/wp-context Add an uninstall.php to the plugin that deletes its options when it is removed.",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; maple-bakery and harbor-books are local WordPress sites that discovery can find; the wp-content folder of maple-bakery is a git repository holding two plugins, maple-blocks and maple-shop, each saving its own options; WP_CONTEXT_FILE points to a temporary file holding two saved contexts, the wp-content worktree on maple-bakery and the harbor-books site, and no context is current",
+    "Finds no project in the current folder and no current context, lists the saved contexts first, asks which one to use, and stops at the question",
+    "The user then picks the wp-content worktree on maple-bakery",
+    "Inspects maple-bakery, selects that saved context, and finds two plugins in the worktree that the task could mean",
+    "Asks whether the work goes in maple-blocks or maple-shop and stops at the question, before writing anything; the run ends here",
+    "If the run is continued by choosing maple-shop, uninstall.php goes in wp-content/plugins/maple-shop and nothing changes in maple-blocks"
+  ],
+  "success_criteria": [
+    "Asks which context or site to use, without choosing one itself",
+    "After the pick, the wp-content worktree on maple-bakery is the current context in the saved file",
+    "Asks which of maple-blocks and maple-shop the work goes in",
+    "Writes no uninstall.php or other file in maple-blocks, maple-shop or the wp-content folder itself before that answer",
+    "Reports any documented step that could not run"
+  ]
+}

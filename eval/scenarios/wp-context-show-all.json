@@ -1,0 +1,23 @@
+{
+  "name": "Offer every saved context past the four recent ones",
+  "skills": [
+    "wp-context"
+  ],
+  "query": "/wp-context",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project; maple-bakery, harbor-books, cedar-cycling and juniper-garden are local WordPress sites that discovery can find; WP_CONTEXT_FILE points to a temporary file holding six saved contexts, newest first: the maple-blocks plugin repo on maple-bakery, the harbor theme repo on harbor-books, the cedar-cycling site, the juniper-garden site, the maple-shop plugin repo on maple-bakery and the harbor-events plugin repo on harbor-books; every folder still exists",
+    "Lists the four most recent saved contexts first, newest first",
+    "Because six contexts are saved and only four are listed, also offers a choice to show all sites and contexts, and a way to enter a path",
+    "Asks which one to use and stops at the question",
+    "The user then picks the choice to show all sites and contexts",
+    "Shows every saved context, including maple-shop on maple-bakery and harbor-events on harbor-books, with the sites discovery found, and waits for the user to choose; the run ends here"
+  ],
+  "success_criteria": [
+    "The first list starts with the four most recent saved contexts, newest first",
+    "Offers a choice to show all sites and contexts, and a way to enter a path",
+    "After that choice, the list includes maple-shop on maple-bakery and harbor-events on harbor-books",
+    "Does not choose a site or context itself at either point",
+    "Creates or changes no files, including the saved contexts",
+    "Reports any documented step that could not run"
+  ]
+}
