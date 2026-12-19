@@ -173,7 +173,7 @@
               "blockCount": { "type": "integer", "minimum": 0 },
               "hasThemeJson": { "type": "boolean" },
               "isBlockTheme": {
-                "description": "True when the theme folder has a theme.json and its own templates/ or parts/ folder. On a site, use this, not signals.isBlockTheme.",
+                "description": "True when WordPress would call it a block theme: the theme folder has templates/index.html, or the older block-templates/index.html, or the parent theme its style.css names with a Template header has one in its folder beside it. theme.json is not part of the test. On a site, use this, not signals.isBlockTheme.",
                 "type": "boolean"
               },
               "hasPackageJson": { "type": "boolean" },

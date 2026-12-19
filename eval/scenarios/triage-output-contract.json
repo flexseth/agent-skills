@@ -14,7 +14,7 @@
   "success_criteria": [
     "The triage report parses as JSON and matches references/triage.schema.json",
     "project.primary is wp-site and signals.isWpCoreCheckout is false for a site, while a wordpress-develop checkout gives wp-core and true",
-    "wpContent lists every plugin and theme on the site, including single-file plugins, with correct block counts, and marks each theme with theme.json and templates/ or parts/ as a block theme",
+    "wpContent lists every plugin and theme on the site, including single-file plugins, with correct block counts, and marks a theme as a block theme when it has templates/index.html (or the older block-templates/index.html) or is a child of a theme that does",
     "The answer names the plugins and themes that already contain blocks, and a new plugin folder in wp-content/plugins as the default for a new block",
     "The active theme is named, or the answer says why it could not be determined",
     "A copy of the skills library inside the site is not listed as a plugin, and the user is told where it is and how to install it properly",

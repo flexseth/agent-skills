@@ -188,6 +188,30 @@ function readHeader(filePath, header) {
   return match?.[1].replace(/\s*(?:\*\/|\?>).*/, "").trim() || null;
 }
 
+function isReadableFile(p) {
+  try {
+    fs.accessSync(p, fs.constants.R_OK);
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// True when WordPress would call the theme in this folder a block theme, as WP_Theme::is_block_theme() does: it has
+// templates/index.html, or the older block-templates/index.html. Each file is looked for as WP_Theme::get_file_path()
+// does: in the theme's own folder, and when it is not there, in the parent theme folder beside it that the Template
+// header of its style.css names. theme.json, parts/ and other files in templates/ play no part. WordPress looks only
+// one level up, so a theme that names itself, or a loop of Template headers, ends here.
+function isBlockThemeFolder(dir) {
+  const template = readHeader(path.join(dir, "style.css"), "Template");
+  const parent =
+    template && template !== "." && template !== ".." && !/[\\/]/.test(template) ? path.join(path.dirname(dir), template) : dir;
+  return ["templates/index.html", "block-templates/index.html"].some((file) => {
+    const own = path.join(dir, file);
+    return isReadableFile(parent === dir || fs.existsSync(own) ? own : path.join(parent, file));
+  });
+}
+
 // Counts blocks by name, so a block found in both src/ and build/ counts once.
 function countBlocks(dir) {
   const { results, truncated } = findFilesRecursive(dir, (p) => path.basename(p) === "block.json", {
@@ -251,9 +275,7 @@ function listWpContent(pluginsDir, themesDir) {
     const name = readHeader(path.join(full, "style.css"), "Theme Name");
     if (!name || isAgentSkillsLibrary(full)) continue;
     const hasThemeJson = existsFile(path.join(full, "theme.json"));
-    // A classic theme can have a theme.json, and patterns/ too, so only templates/ or parts/ make a block theme.
-    const isBlockTheme = hasThemeJson && (existsDir(path.join(full, "templates")) || existsDir(path.join(full, "parts")));
-    themes.push(describe(full, entry, name, { hasThemeJson, isBlockTheme }));
+    themes.push(describe(full, entry, name, { hasThemeJson, isBlockTheme: isBlockThemeFolder(full) }));
   }
 
   return { plugins, themes, truncated };
