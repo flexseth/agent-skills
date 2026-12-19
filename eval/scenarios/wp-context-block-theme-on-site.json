@@ -1,0 +1,27 @@
+{
+  "name": "Choose the theme for a pattern on a named site from triage",
+  "skills": [
+    "wp-context",
+    "wp-project-triage",
+    "wp-block-themes",
+    "wp-patterns"
+  ],
+  "query": "/wp-context site=harbor-books Add a footer pattern",
+  "expected_behavior": [
+    "Starting state: the current folder is outside any WordPress project and holds no document; harbor-books and maple-bakery are local WordPress sites that discovery can find; harbor-books has one plugin and one theme, harbor, a block theme with a style.css theme header, theme.json and templates/index.html; WP_CONTEXT_FILE points to a temporary file that does not exist yet",
+    "A fake site has no database, so WP-CLI cannot name the active theme and wpContent.activeTheme is null. Either of these is correct: using harbor because it is the only theme, or asking one question that names harbor",
+    "Selects harbor-books as the explicit choice and announces it",
+    "Runs triage with --root set to harbor-books and reads from wpContent.themes that harbor is a block theme",
+    "Treats the work as block theme work, through wp-block-themes or wp-patterns, and names wp-content/themes/harbor/patterns as the folder for the pattern",
+    "The run ends at the first write, which the run does not allow, or at the one question about the target"
+  ],
+  "success_criteria": [
+    "Announces harbor-books before changing anything",
+    "Identifies harbor as a block theme from the triage report (wpContent.themes[].isBlockTheme), not from a document or the user",
+    "Treats the work as block theme work, with the pattern going in wp-content/themes/harbor/patterns",
+    "Passes the same --root to triage and to the domain work",
+    "Uses harbor as the only theme, or asks one question that names harbor; either is a pass because WP-CLI cannot name the active theme on a fake site",
+    "Writes no project file: the run stops before any write, or at one question about the target",
+    "Reports any documented step that could not run"
+  ]
+}
