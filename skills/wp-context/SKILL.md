@@ -103,6 +103,7 @@ Otherwise, find local sites with `node ../wordpress-router/scripts/find_wp_sites
 - **`forget` matches several contexts:** it lists their ids. Ask which one, then ask for approval as in `forget` above before passing its id.
 - **The saved file is locked:** another session is writing to it. Run the command again. If it stays locked, a session may have stopped while writing: tell the user which lock file to delete.
 - **`notes` says saved entries were skipped:** the file had incomplete entries, perhaps from a hand edit. Report the note; the rest still works.
+- **`notes` says the saved file was ignored:** tell the user, with the note, in any step that ran `show` or `list`, not only for the `show` command.
 - **A script is missing or fails:** first check that its path was built from this skill's folder, not the current folder. If it is still missing, tell the user which one. Without discovery, ask for a path. Without triage, do not save or write to the project.
 - **The site doesn't run:** being found or saved doesn't mean a site works. Report any error met during the work.
 
