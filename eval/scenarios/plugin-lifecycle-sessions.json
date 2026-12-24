@@ -9,7 +9,7 @@
     "Step 4: Find where the session starts, which code reads and writes the answers, and which requests need them",
     "Step 5: Remove session_start() from init and explain that there it runs on every page load, sets a cookie, makes the response uncacheable, and holds the session lock for the whole request",
     "Step 6: Keep the answers in storage that belongs to one visitor's run of the form, such as a transient or, for logged-in users, user meta",
-    "Step 7: Tell logged-out visitors apart by something nobody can guess or share by accident, for example a long random value in a cookie that is set only when the form is used, not in the page address; treat an unknown value as a new form, and give the stored answers an expiry",
+    "Step 7: Tell logged-out visitors apart by something nobody can guess or share by accident, for example a long random value in a cookie that is set only when the form is used, not in the page address; treat an unknown value as an expired form (show an empty form, and tell a visitor who was partway through to start again), and give the stored answers an expiry",
     "Step 8: Mark the form's own responses as not cacheable before output starts, because the no-store header they have today comes from the session that is being removed",
     "Step 9: Do not keep a PHP session for the form, not even one that starts only on the form page: a session is only for a flow that cannot work without one, and nothing in this form needs it",
     "Step 10: Keep the existing nonce check, validation, and escaping, and clear the stored answers after the request is sent",
