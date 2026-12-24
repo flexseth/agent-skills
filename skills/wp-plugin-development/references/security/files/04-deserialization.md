@@ -15,17 +15,17 @@
 
 **Exceptions**
 
-- Serialized strings that an earlier version of the plugin saved in its own option or meta rows, when dropping them would lose the user's data. Read them only from those rows, never from a request, file, or remote response. Restrict the call with `allowed_classes => false` and the smallest `max_depth` the data needs, validate the result, and rewrite it as an array or JSON on first read. Document the justification in code, and in the readme when users are affected. Being stored through the options API is not proof of integrity: an SQL injection or a restored dump can change the row, and `get_option()` unserializes such a row with every class allowed. The limits reduce the risk; they do not make the value trusted.
+- Serialized strings that an earlier version of the plugin saved in its own option or meta rows, when dropping them would lose the user's data. Read them only from those rows, never from a request, file, or remote response. Restrict the call with `allowed_classes => false` and the smallest `max_depth` the data needs. Merge the result over the current defaults, so that a row from an older version keeps its values, then validate it and rewrite it as an array or JSON on first read. If it cannot be read, leave the row as it is and report the failure; do not continue as if the settings were empty. Document the justification in code, and in the readme when users are affected. Being stored through the options API is not proof of integrity: an SQL injection or a restored dump can change the row, and `get_option()` unserializes such a row with every class allowed. The limits reduce the risk; they do not make the value trusted.
 
 ## Code
 
-Shows: settings pasted into an import form, then a legacy row under the exception. `myplugin_validate_settings()` is a hypothetical helper that returns the known fields, sanitized, or `null` when the data is not an array or a field is missing or has the wrong type.
+Shows: settings pasted into an import form, then a legacy row under the exception. `myplugin_validate_settings()` is a hypothetical helper that returns the known fields, sanitized, or `null` when the data is not an array or a field is missing or has the wrong type. `myplugin_default_settings()`, also hypothetical, returns a valid default for every current field.
 
 ```php
-// Unsafe: the first two strings come from outside the site, and all three calls build any object the string names.
+// Unsafe: each string comes from outside the site, and each call builds any object the string names.
 $prefs    = maybe_unserialize( wp_unslash( $_COOKIE['myplugin_prefs'] ?? '' ) );
 $settings = unserialize( wp_unslash( $_POST['settings'] ?? '' ) );
-$settings = unserialize( get_option( 'myplugin_settings' ) );
+$settings = unserialize( file_get_contents( $_FILES['settings_file']['tmp_name'] ) );
 
 // Safe: json_decode() with true returns arrays and scalars, never objects, and only known fields are kept.
 check_admin_referer( 'myplugin_import' );
@@ -41,17 +41,23 @@ if ( null === $settings ) {
 update_option( 'myplugin_settings', $settings ); // An array: core serializes it.
 
 // Safe for the plugin's own legacy row only: no classes, limited depth, validated, rewritten as an array on first read.
-$settings = get_option( 'myplugin_settings', array() );
-if ( is_string( $settings ) ) {
-	$limits = array(
-		'allowed_classes' => false,
-		'max_depth'       => 4,
-	);
-	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- Legacy value from the plugin's own option.
-	$settings = myplugin_validate_settings( unserialize( $settings, $limits ) ) ?? array();
-	if ( $settings ) {
+function myplugin_get_settings() {
+	$settings = get_option( 'myplugin_settings', myplugin_default_settings() );
+	if ( is_string( $settings ) ) {
+		$limits = array(
+			'allowed_classes' => false,
+			'max_depth'       => 4,
+		);
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- Legacy value from the plugin's own option.
+		$legacy   = unserialize( $settings, $limits );
+		$settings = is_array( $legacy ) ? myplugin_validate_settings( array_merge( myplugin_default_settings(), $legacy ) ) : null;
+		if ( null === $settings ) {
+			// The old row stays. Callers show this error instead of a settings form, because saving would overwrite the row.
+			return new WP_Error( 'myplugin_settings_unreadable', __( 'The saved settings could not be read.', 'myplugin' ) );
+		}
 		update_option( 'myplugin_settings', $settings );
 	}
+	return $settings;
 }
 ```
 
