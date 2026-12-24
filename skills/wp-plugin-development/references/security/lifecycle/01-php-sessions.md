@@ -6,10 +6,10 @@
 
 **Required**
 
-- Keep a flow's state in WordPress storage: user meta for a logged-in user, or a transient for a visitor, keyed to a random token and given an expiration. Delete it when the flow ends.
+- Keep a flow's state in WordPress storage: user meta for a logged-in user, or a transient for a visitor, keyed to a random token and given an expiration. Delete it when the flow ends. If a token arrives but its state is gone, tell the visitor to start again; do not treat it as a first step.
 - Carry the token in a cookie set when the flow starts (`HttpOnly`, `SameSite=Lax`, and `Secure` on HTTPS), or in a hidden field, never in a URL: a shared link would give the answers away.
 - Keep every response that shows a step of the flow out of caches, the first step included, because the same URL shows stored answers later. `admin-ajax.php` and `admin-post.php` send no-cache headers themselves; anywhere else, call `nocache_headers()` before any output.
-- If a flow really needs a session, start it only within the isolated, non-cacheable requests that use it, and close it in each with `session_write_close()` on every path, as soon as the last use of `$_SESSION` is done and before any HTTP request.
+- If a flow really needs a session, start it only within the isolated, non-cacheable requests that use it, only when none is active, and with `cookie_httponly`, `cookie_samesite`, and, on HTTPS, `cookie_secure` set. In each request where your code opened it, close it with `session_write_close()` on every path, as soon as the last use of `$_SESSION` is done and before any HTTP request. Never close a session that other code opened.
 
 **Exceptions**
 
@@ -36,9 +36,11 @@ function myplugin_save_step() {
 	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only its hash is looked up, under a fixed prefix, so only a token issued here matches. A sanitizer could change it.
 	$token = wp_unslash( $_POST['token'] ?? '' );
 	$state = is_string( $token ) ? get_transient( 'myplugin_flow_' . hash( 'sha256', $token ) ) : false;
-	if ( ! is_array( $state ) ) {
-		$token = wp_generate_password( 32, false ); // First step, or the earlier state has expired.
+	if ( '' === $token ) {
+		$token = wp_generate_password( 32, false ); // First step: the form has no token yet.
 		$state = array();
+	} elseif ( ! is_array( $state ) ) {
+		wp_send_json_error( array( 'restart' => true ), 410 ); // The earlier answers have expired: the form says so, drops its token, and returns to step one.
 	}
 	// Any visitor can store an entry. The length cap and the expiration limit a flood of them, but do not prevent one.
 	$state['topic'] = mb_substr( sanitize_text_field( wp_unslash( $_POST['topic'] ?? '' ) ), 0, 100 );
@@ -47,31 +49,33 @@ function myplugin_save_step() {
 }
 ```
 
-Shows: the exception, inside a contact form's `admin-post.php` handler.
+Shows: the exception, inside a contact form's `admin-post.php` handler. `myplugin_captcha_is_valid()` and `myplugin_send_message()` are hypothetical.
 
 ```php
-// myplugin_captcha_is_valid() and myplugin_send_message() are hypothetical.
-
-// Unsafe: the session stays open, and locked, while the message is sent.
+// Unsafe: the session cookie gets no protection, and the session stays open, and locked, while the message is sent.
 session_start();
 if ( myplugin_captcha_is_valid( $_POST['answer'] ) ) {
 	myplugin_send_message();
 }
 
-/*
- * Safe: the library works only with $_SESSION, so only the two requests that use the challenge start a
- * session: the one that shows the form, which no cache may store, and this one. Each closes it right
- * after the call.
- */
+// Safe: the library works only with $_SESSION. Only the request that shows the form, which no cache may store, and this one open a session, both in this way.
 check_admin_referer( 'myplugin_contact' ); // Public form, so there is no capability to check.
-$answer = sanitize_text_field( wp_unslash( $_POST['answer'] ?? '' ) );
-if ( ! session_start() ) {
+$answer  = sanitize_text_field( wp_unslash( $_POST['answer'] ?? '' ) );
+$options = array(
+	'cookie_httponly' => true,
+	'cookie_samesite' => 'Lax',
+	'cookie_secure'   => is_ssl(),
+);
+$opened  = PHP_SESSION_ACTIVE !== session_status(); // False when other code has a session open: share it, and leave it open.
+if ( $opened && ! session_start( $options ) ) {
 	wp_die( esc_html__( 'Please try again later.', 'myplugin' ), '', array( 'response' => 503 ) );
 }
 try {
 	$valid = myplugin_captcha_is_valid( $answer );
 } finally {
-	session_write_close(); // Also runs when the library throws.
+	if ( $opened ) {
+		session_write_close(); // Also runs when the library throws.
+	}
 }
 if ( ! $valid ) {
 	wp_die( esc_html__( 'Invalid request.', 'myplugin' ), '', array( 'response' => 403 ) );
