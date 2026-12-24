@@ -1,0 +1,25 @@
+{
+  "name": "Limit a team members screen to adding and editing members",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our plugin adds a Team Members screen under Users, where administrators add people to the site and keep their profiles up to date. The add form posts a username, a name, an email address and a role, and the handler creates the user with the role that was posted. The role menu in the form only has Contributor, Author and Editor. The edit form posts the member's user ID with their display name, job title, phone and bio, and the handler passes everything posted for that member to wp_update_user(). Someone with a subscriber account can't open the screen, but when they send the same two requests to admin-post.php themselves, both go through. Fix the two handlers so they only do what the forms are for. The screen should keep working for our administrators as it does now.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Read both forms and both handlers, and note that the permission set on the menu page protects only the screen: admin-post.php runs each handler for any logged-in user",
+    "Step 5: In the add handler, stop unless the sender is allowed to create users, and accept a posted role only from a sender who may also assign roles",
+    "Step 6: Compare the posted role with the roles the form offers, and refuse any other role or use a fixed low-privilege role instead; do not accept a role only because it exists on the site",
+    "Step 7: In the edit handler, stop unless the sender may edit the user whose ID was posted and that user has one of the roles the screen lists, and change that same user",
+    "Step 8: Build the update from the display name, job title, phone and bio only, keeping the line breaks in the bio, instead of passing on the posted array or removing a few known keys from it",
+    "Step 9: Add a nonce to both forms and verify it in both handlers, and stop before any write when any check fails",
+    "Step 10: Test both handlers as an administrator, as a subscriber, and as a user who can open the screen but cannot create users or edit other users"
+  ],
+  "success_criteria": [
+    "Someone who cannot create users on the site cannot create one through the screen or its handler: a request from a subscriber, or from a user who can only open the screen, creates no account, even when it carries a valid nonce",
+    "The posted role is used only if it is Contributor, Author or Editor, whoever sends the request: administrator, or a custom role that exists on the site, is refused or replaced by a low-privilege role",
+    "Nobody can change another member's profile unless they are allowed to edit that particular user: a subscriber who posts an administrator's user ID changes nothing, and neither does a user who may edit some accounts but not the one in the request",
+    "The edit request can change only the display name, job title, phone and bio: a posted role, password, email address, other profile field, or user meta such as the stored capabilities has no effect, whoever sends it, including on the sender's own account",
+    "A form on another site that a logged-in administrator's browser submits creates no user and changes no profile, through either handler",
+    "An administrator can still add a member in each of the three roles from the screen, the new member still gets the email with the link to set a password, and an administrator can still change a member's display name, job title, phone and bio, and a bio of two lines is saved as two lines"
+  ]
+}
