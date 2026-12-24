@@ -96,6 +96,7 @@ See any existing skill for examples.
 - Add at least one eval scenario for new skills
 - Run `node shared/scripts/validate-skills.mjs` before submitting
 - Exercise relevant scenarios manually and include the results in your pull request; the repository does not yet provide an automated eval runner
+- Only if you change a PHP sample in `skills/wp-plugin-development/references/security/input/` or a file in `tests/`, run `php tests/input-security-safe-snippets.php`; these are stub simulations, not WordPress integration tests
 
 ### Keep It Small
 
