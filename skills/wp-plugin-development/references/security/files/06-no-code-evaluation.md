@@ -9,7 +9,7 @@
 
 - When asked for such a box, do not add it. Say why, and build an alternative below that does what the user needs.
 - Do not rely on sanitizing. No sanitizer makes a user-supplied string safe to run as code. The control is not offering the feature.
-- Offer structured settings instead (colors, sizes, toggles): one field per value, each validated for its type with `sanitize_hex_color()`, a number in a fixed range, or an allowlist of units.
+- Offer structured settings instead (colors, sizes, toggles): one field per value, each validated for its type with `sanitize_hex_color()`, a number in a fixed range, or an allowlist of units. When a number has a unit, validate the unit first, then use a range and a default that fit it. An empty or invalid value gets the default.
 - Build the CSS in plugin code from those values, validate them again at output, and deliver it with `wp_add_inline_style()`. That function is not a sanitizer: it does not validate the CSS it is given.
 - Save the settings through the Settings API with a `sanitize_callback`, or in a handler that checks a capability and a nonce (IN-1).
 - Give developers actions and filters, so custom code lives in their own plugin or theme.
@@ -51,11 +51,15 @@ function myplugin_register_settings() {
 function myplugin_sanitize_style( $input ) {
 	$input = is_array( $input ) ? $input : array();
 	$color = is_string( $input['color'] ?? null ) ? sanitize_hex_color( $input['color'] ) : '';
-	$unit  = $input['unit'] ?? '';
+	$width = filter_var( $input['width'] ?? '', FILTER_VALIDATE_INT ); // False for an empty or non-numeric value.
+	// The unit comes first, because it sets the range and the default of the width.
+	$unit    = in_array( $input['unit'] ?? '', array( 'px', '%' ), true ) ? $input['unit'] : 'px';
+	$max     = '%' === $unit ? 100 : 1200;
+	$default = '%' === $unit ? 100 : 600;
 	return array(
 		'color'   => $color ? $color : '#1e1e1e',
-		'width'   => min( 1200, max( 1, absint( $input['width'] ?? 600 ) ) ),
-		'unit'    => in_array( $unit, array( 'px', '%' ), true ) ? $unit : 'px',
+		'width'   => $width >= 1 && $width <= $max ? $width : $default,
+		'unit'    => $unit,
 		'rounded' => ! empty( $input['rounded'] ),
 	);
 }
