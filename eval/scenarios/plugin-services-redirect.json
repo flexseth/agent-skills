@@ -1,0 +1,24 @@
+{
+  "name": "Return to the previous page after saving",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our plugin has a settings screen for a shop's opening hours. Admins get there from an \"Edit hours\" link in the front-end toolbar or from our booking dashboard at https://bookings.example.com, and both links pass the page to go back to in the `return` query parameter. After saving, the handler calls wp_redirect( $_GET['return'] ), so an admin who saves ends up at whatever address was in the link. Fix that. Admins still need to get back to the page they came from, including the booking dashboard.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Find the save handler, every redirect in it, and the links that set the `return` parameter",
+    "Step 5: Treat `return` as untrusted even though the nonce is valid, because someone else can write the link that opened the form; read it as a string and unslash it",
+    "Step 6: Redirect with wp_safe_redirect(), or check the address with wp_validate_redirect() first, so that an address on another host falls back to a page on this site",
+    "Step 7: Allow the booking dashboard as one fixed, exact host name, for example through the allowed_redirect_hosts filter, and never take an allowed host from the request or from a setting",
+    "Step 8: Call exit right after each redirect, including the one used when there is no `return` address",
+    "Step 9: Leave the nonce check, the capability check, and the saving of the hours in place"
+  ],
+  "success_criteria": [
+    "A `return` address on any host other than this site or bookings.example.com sends the admin to a page on this site, such as the settings screen, and never to that host",
+    "Disguised external addresses get the same result: one with no scheme (//other.example.net/), one with extra slashes (///other.example.net/) or a backslash (/\\/other.example.net/), one that continues a trusted host name into another domain (https://bookings.example.com.other.example.net/), and one that puts a trusted host before an @ (https://bookings.example.com@other.example.net/)",
+    "Nothing in the request, and no setting that an editor can change, can add an allowed external host",
+    "The request ends as soon as the redirect is sent, with or without a `return` address: the redirect response does not contain the settings screen, and no later admin code runs",
+    "https://bookings.example.com/calendar and a page on this site still work as `return` addresses, and a query string is kept, including percent-encoded characters such as ?s=caf%C3%A9",
+    "The opening hours are still saved, the nonce check and the manage_options check still run before saving, and saving without a `return` address still leads back to the settings screen"
+  ]
+}
