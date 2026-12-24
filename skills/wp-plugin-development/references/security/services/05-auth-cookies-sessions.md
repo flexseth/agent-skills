@@ -21,7 +21,7 @@
 
 ## Code
 
-Shows: a login link, for a feature whose stated purpose is passwordless login. It logs in whoever opens it first, so it is only as private as the mailbox. It does not run the `authenticate` checks, so the readme must say so.
+Shows: a login link, for a feature whose stated purpose is passwordless login. It logs in whoever opens it first, so it is only as private as the mailbox; opening a valid link while logged in switches to the linked account. The first request to open the link uses it up, and mail scanners and link previews make such requests. If the plugin's users sit behind such tools, show a confirmation button on GET and use the token up on POST. The sample does not run the `authenticate` checks, so the readme must say so.
 
 ```php
 // Unsafe, in an admin_post_nopriv_ handler: uid=1 logs any visitor in as user 1, usually an administrator.
@@ -40,8 +40,9 @@ function myplugin_create_login_link( $user_id ) {
 
 // Safe, to open the link: uid only selects the stored record. The token must match it, and only one request can delete it.
 add_action( 'admin_post_nopriv_myplugin_login', 'myplugin_handle_login_link' );
+add_action( 'admin_post_myplugin_login', 'myplugin_handle_login_link' ); // For a visitor who is already logged in.
 function myplugin_handle_login_link() {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Logged-out visitor: the single-use token is the proof.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The single-use token is the proof.
 	$user_id = absint( wp_unslash( $_GET['uid'] ?? 0 ) );
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Secret: hashed and compared only.
 	$token  = wp_unslash( $_GET['token'] ?? '' );
