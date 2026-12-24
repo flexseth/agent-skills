@@ -10,9 +10,10 @@
 
 - Require explicit authorization for every user creation or update. Verify the nonce on cookie-authenticated requests (IN-1), then the capability that matches the action:
   - create an account: `create_users`, plus `promote_users` when the request picks the role;
-  - change a profile field, email, or password: `current_user_can( 'edit_user', $user_id )`;
+  - change a profile field, email, or password: `current_user_can( 'edit_user', $user_id )`. Do not change the current user's own email address: send them to their profile screen (`profile.php`), where WordPress saves a new address only after the link sent to it is opened;
   - change a role: `current_user_can( 'promote_user', $user_id )`. `edit_user` is not enough, because every user has it for their own account.
-- Limit the change to the feature's purpose: take the role from a fixed allowlist of the roles the feature needs (IN-6), and name each field the code may change. Act only on the accounts the feature manages (its own record of them, or a fixed set of roles), as well as checking the capability.
+- Limit the change to the feature's purpose: take the role from a fixed allowlist of the roles the feature needs (IN-6), and name each field the code may change. Act only on the accounts the feature manages, as well as checking the capability: accounts in its own record, or accounts that have at least one role and whose every role is on a fixed list.
+- Refuse an email address that sanitizing would change, because `sanitize_email()` can turn a mistyped address into a valid one that belongs to someone else.
 
 **Exceptions** (document the justification in code, and in the readme when users are affected)
 
@@ -33,13 +34,14 @@ if ( ! current_user_can( 'create_users' ) || ! current_user_can( 'promote_users'
 	wp_die( esc_html__( 'Operation not allowed.', 'myplugin' ), '', array( 'response' => 403 ) );
 }
 $new_role = sanitize_key( wp_unslash( $_POST['role'] ?? '' ) );
-$email    = sanitize_email( wp_unslash( $_POST['email'] ?? '' ) );
-if ( ! in_array( $new_role, array( 'subscriber', 'contributor' ), true ) || ! is_email( $email ) ) {
+$login    = isset( $_POST['user_login'] ) && is_string( $_POST['user_login'] ) ? sanitize_user( wp_unslash( $_POST['user_login'] ), true ) : '';
+$email    = isset( $_POST['email'] ) && is_string( $_POST['email'] ) ? trim( wp_unslash( $_POST['email'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Refused below if sanitizing would change it.
+if ( ! in_array( $new_role, array( 'subscriber', 'contributor' ), true ) || '' === $login || sanitize_email( $email ) !== $email || ! is_email( $email ) ) {
 	wp_die( esc_html__( 'Invalid request.', 'myplugin' ), '', array( 'response' => 400 ) );
 }
 $user_id = wp_insert_user(
 	array(
-		'user_login' => sanitize_user( wp_unslash( $_POST['user_login'] ?? '' ), true ),
+		'user_login' => $login,
 		'user_email' => $email,
 		'user_pass'  => wp_generate_password(),
 		'role'       => $new_role,
@@ -51,25 +53,30 @@ if ( is_wp_error( $user_id ) ) {
 wp_new_user_notification( $user_id, null, 'user' ); // Emails a link to set the password.
 ```
 
-Shows: change a member's email, only on an account the feature manages and only with the capability on it.
+Shows: change another member's email, only on an account the feature manages and only with the capability on it.
 
 ```php
 // Unsafe: no nonce or capability check, so a request with ID=1 can change the administrator's email address.
 wp_update_user( wp_unslash( $_POST ) );
 
-// Safe: nonce, an account with a member role, the capability on it, and one named field. A role change also needs promote_user and a list.
+// Safe: nonce, another user's account with only member roles, the capability on it, and one named field. A role change also needs promote_user and a list.
 check_admin_referer( 'myplugin_save_member' );
 $user_id = absint( wp_unslash( $_POST['user_id'] ?? 0 ) );
+if ( get_current_user_id() === $user_id ) {
+	wp_safe_redirect( admin_url( 'profile.php' ) ); // WordPress confirms a new address there before it saves it.
+	exit;
+}
 $member  = get_userdata( $user_id );
-$managed = $member && array_intersect( $member->roles, array( 'subscriber', 'contributor' ) );
+$managed = $member && $member->roles && ! array_diff( $member->roles, array( 'subscriber', 'contributor' ) );
 if ( ! $managed || ! current_user_can( 'edit_user', $user_id ) ) {
 	wp_die( esc_html__( 'Operation not allowed.', 'myplugin' ), '', array( 'response' => 403 ) );
 }
+$email  = isset( $_POST['email'] ) && is_string( $_POST['email'] ) ? trim( wp_unslash( $_POST['email'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Refused below if sanitizing would change it.
 $fields = array(
 	'ID'         => $user_id,
-	'user_email' => sanitize_email( wp_unslash( $_POST['email'] ?? '' ) ),
+	'user_email' => $email,
 );
-if ( ! is_email( $fields['user_email'] ) || is_wp_error( wp_update_user( $fields ) ) ) {
+if ( sanitize_email( $email ) !== $email || ! is_email( $email ) || is_wp_error( wp_update_user( $fields ) ) ) {
 	wp_die( esc_html__( 'The account could not be updated.', 'myplugin' ), '', array( 'response' => 400 ) );
 }
 ```
