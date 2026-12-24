@@ -54,8 +54,21 @@ function myplugin_allow_course_host( $hosts ) {
 	return $hosts;
 }
 
-// Goes in the handler above, just before the wp_safe_redirect() line, so that only this redirect accepts the host.
-add_filter( 'allowed_redirect_hosts', 'myplugin_allow_course_host' );
+// Safe: the handler from the first sample, with the filter added right before the redirect, so that only this redirect accepts the host.
+function myplugin_redirect_after_login() {
+	if ( ! is_page( 'members' ) || ! is_user_logged_in() ) {
+		return;
+	}
+
+	$fallback = home_url( '/account/' );
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Changes no data, and the next line sanitizes the value.
+	$target = wp_unslash( $_GET['redirect_to'] ?? '' );
+	$target = is_string( $target ) ? esc_url_raw( $target, array( 'http', 'https' ) ) : '';
+
+	add_filter( 'allowed_redirect_hosts', 'myplugin_allow_course_host' );
+	wp_safe_redirect( wp_validate_redirect( $target ? $target : $fallback, $fallback ) );
+	exit;
+}
 ```
 
 ## Attack methodology
