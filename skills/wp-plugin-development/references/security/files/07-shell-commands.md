@@ -13,8 +13,8 @@
   - write the program's full path and the operation in the code;
   - pick every argument other than the file from an allowlist;
   - pass the file as a full path that the plugin builds from an ID the user is authorized for (such as an attachment ID), or that passed the FILE-3 check, never a path from the request. A full path cannot start with `-`. Add `--` before it only for a program that is confirmed to end its options there;
-  - wrap each argument in `escapeshellarg()`;
-  - check the return code, and stop on failure.
+  - wrap each argument in `escapeshellarg()`, and refuse a path that contains non-ASCII bytes, because that function can drop multibyte characters, depending on the locale;
+  - check that `exec()` exists before the call, because a host can disable it, then check the return code, and stop on failure.
 - Before a browser request runs it, check a nonce and a capability on the target (IN-1).
 - Do not rely on sanitizing. `escapeshellarg()` and `sanitize_text_field()` quote or clean a value; they do not make it safe as a command option. The control is an allowlist, a file the plugin resolved (FILE-3), or not running a program.
 
@@ -24,7 +24,7 @@
 
 ## Code
 
-Shows: core's image editor replaces a shell command.
+Shows: core's image editor replaces a shell command. `myplugin_storage_dir()` is a hypothetical helper that returns the plugin's folder in uploads (FILE-2).
 
 ```php
 // Unsafe: `file=a.png; id` ends the convert command and runs a second one.
@@ -38,7 +38,6 @@ if ( ! $attachment_id || ! current_user_can( 'edit_post', $attachment_id ) ) {
 }
 $file   = wp_attachment_is_image( $attachment_id ) ? (string) get_attached_file( $attachment_id ) : '';
 $editor = wp_get_image_editor( $file );
-// myplugin_storage_dir() is a hypothetical helper that returns the plugin's folder in uploads (FILE-2).
 $result = is_wp_error( $editor ) ? $editor : $editor->save( myplugin_storage_dir() . "/{$attachment_id}.jpg", 'image/jpeg' );
 if ( is_wp_error( $result ) ) {
 	wp_die( esc_html__( 'The image could not be converted.', 'myplugin' ), '', array( 'response' => 500 ) );
@@ -67,11 +66,18 @@ $file = realpath( (string) get_attached_file( $attachment_id ) );
 if ( ! isset( $layouts[ $layout ] ) || ! $file || ! is_file( $file ) || 'application/pdf' !== get_post_mime_type( $attachment_id ) ) {
 	wp_die( esc_html__( 'Invalid request.', 'myplugin' ), '', array( 'response' => 400 ) );
 }
+// The size limit and the page limit (-l) reduce the memory and time that a large or hostile PDF can take.
+if ( preg_match( '/[^\x00-\x7F]/', $file ) || filesize( $file ) > 10 * MB_IN_BYTES ) {
+	wp_die( esc_html__( 'The file is larger than 10 MB, or its path has non-ASCII characters.', 'myplugin' ), '', array( 'response' => 400 ) );
+}
 // pdftotext stops reading options at `--`.
-$output  = array();
-$command = '/usr/bin/pdftotext ' . escapeshellarg( $layouts[ $layout ] ) . ' -- ' . escapeshellarg( $file ) . ' -';
-// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- No PHP equivalent; fixed program, allowlisted option, plugin-resolved file.
-exec( $command, $output, $exit_code );
+$command   = '/usr/bin/pdftotext -l 50 ' . escapeshellarg( $layouts[ $layout ] ) . ' -- ' . escapeshellarg( $file ) . ' -';
+$output    = array();
+$exit_code = 1;
+if ( function_exists( 'exec' ) ) {
+	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- No PHP equivalent; fixed program, allowlisted option, plugin-resolved file.
+	exec( $command, $output, $exit_code );
+}
 if ( 0 !== $exit_code ) {
 	wp_die( esc_html__( 'The text could not be extracted.', 'myplugin' ), '', array( 'response' => 500 ) );
 }
