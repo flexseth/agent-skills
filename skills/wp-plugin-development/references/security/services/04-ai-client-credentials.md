@@ -9,7 +9,7 @@
 
 - Build AI features on the WordPress AI Client (`wp_ai_client_prompt()`). It sends the prompt to a provider the site has configured and adds the key itself. The function is new in WordPress 7.0: require 7.0 in the plugin header and the readme, or call it only after `function_exists()`.
 - Check the result with `is_wp_error()` before using it. The `generate_*()` methods return a `WP_Error` when no configured model fits the prompt, when AI is turned off for the site, and when the request fails.
-- Say in the readme which content is sent to the AI provider the site has configured, and when (SVC-1).
+- Say in the readme which content is sent to the AI provider the site has configured, and when (SVC-1). When the plugin uses one named provider instead, that provider is a fixed service, and the readme links its Terms of Service or Privacy Policy as SVC-1 requires.
 - Keep protecting every other secret the plugin holds, such as the key for its own service. The AI Client handles only the AI provider keys; the plugin stays responsible for the rest (IN-5).
 
 **Exceptions:** None.
