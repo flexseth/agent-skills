@@ -2,7 +2,7 @@
 
 **Prohibited**
 
-- In a plugin hosted on WordPress.org: serving updates, or installing plugins, themes, add-ons, or other code, from any other server, whether through update code or an `Update URI` header. Plugin Directory Guideline 8 does not allow it, not even for a paid version of the same plugin. Documentation, consent, or a license does not change that.
+- In a plugin hosted on WordPress.org: serving updates, or installing plugins, themes, add-ons, or other code, from any other server, whether through update code or an `Update URI` header. Plugin Directory Guideline 8 does not allow it, not even for a paid version of the same plugin. Documentation, consent, or a license does not change that. The guideline does permit management services that push software to a site from their own domain, outside the WordPress dashboard; this rule does not cover that case, so ask before building one.
 - Changing auto-update behavior or update sources without a clear user-facing purpose, informed consent, and documented functionality.
 - Forcing auto-updates on or off for anything on the site, your own plugin included, with a filter (`auto_update_plugin`, `auto_update_theme`, `automatic_updater_disabled`) or by writing the saved setting without an administrator's action.
 - Changing or removing update data for any plugin or theme other than your own.
@@ -16,7 +16,7 @@
 
 State the functional reason in a code comment, and in the readme when users are affected.
 
-- A plugin that is not distributed through WordPress.org may update itself, and only itself, from its author's server, because the directory cannot serve it. The readme names the server. The person installing the plugin is told, before or when they install it, that updates come from that server, and agrees to it; a readme line alone is not that. The plugin declares the server in its `Update URI` header, answers through the `update_plugins_{$hostname}` filter, uses HTTPS with TLS verification on, and never returns `autoupdate`, which installs the update in the background even when the owner left auto-updates off.
+- A plugin that is not distributed through WordPress.org may update itself, and only itself, from its author's server, because the directory cannot serve it. The readme names the server and says what is sent to it. The person installing the plugin is told, before or when they install it, that updates come from that server, and agrees to it; a readme line alone is not that. The plugin declares the server in its `Update URI` header, answers through the `update_plugins_{$hostname}` filter, uses HTTPS with TLS verification on, and never returns `autoupdate`, which installs the update in the background even when the owner left auto-updates off.
 - Update-management features, where managing updates is the purpose the user sees. They act only on an explicit administrator action, with a nonce and `update_plugins` or `update_themes`, and only on the plugins or themes the administrator selected, including saving the auto-update setting for them (never through a filter). They do not change where updates come from.
 
 ## Code
@@ -38,35 +38,26 @@ if ( current_user_can( 'update_plugins' ) ) {
 }
 ```
 
-Shows: an update source outside WordPress.org. A plugin hosted on WordPress.org uses neither sample, because it ships no update code.
+Shows: an update source outside WordPress.org, for a plugin that meets every condition of the first exception. A plugin hosted on WordPress.org uses neither sample, because it ships no update code.
 
 ```php
 // Unsafe: the response is used as it arrives, so the server can name any package and set `autoupdate`.
 add_filter( 'pre_set_site_transient_update_plugins', 'myplugin_inject_update' );
 function myplugin_inject_update( $updates ) {
-	$response = wp_remote_get( 'https://updates.example.com/myplugin.json' );
-
-	$updates->response['myplugin/myplugin.php'] = json_decode( wp_remote_retrieve_body( $response ) );
+	$updates->response['myplugin/myplugin.php'] = json_decode( wp_remote_retrieve_body( wp_remote_get( 'https://updates.example.com/myplugin.json' ) ) );
 	return $updates;
 }
 
-/*
- * Safe: in the main plugin file, and only for a plugin not distributed through WordPress.org. Its header has
- * `Update URI: https://updates.example.com/myplugin/`, its readme names the server, and whoever installs it agreed
- * to that server. TLS verification stays on (the default), and the response supplies only a version number.
- */
+// Safe: in the main plugin file, whose header has `Update URI: https://updates.example.com/myplugin/`. The response supplies only a version number.
 add_filter( 'update_plugins_updates.example.com', 'myplugin_check_update', 10, 3 );
 function myplugin_check_update( $update, $plugin_data, $plugin_file ) {
 	if ( plugin_basename( __FILE__ ) !== $plugin_file ) {
 		return $update;
 	}
-	$response = wp_remote_get( 'https://updates.example.com/myplugin/update.json' );
-	if ( 200 !== wp_remote_retrieve_response_code( $response ) ) {
-		return $update;
-	}
-	$data    = json_decode( wp_remote_retrieve_body( $response ), true );
-	$version = $data['version'] ?? '';
-	if ( ! is_string( $version ) || ! preg_match( '/\A\d+(\.\d+)+\z/', $version ) ) {
+	// TLS verification stays on (the default). This check sends no site URL; core's package download does, in the default user agent, and the readme says so.
+	$response = wp_remote_get( 'https://updates.example.com/myplugin/update.json', array( 'user-agent' => 'MyPlugin' ) );
+	$version  = json_decode( wp_remote_retrieve_body( $response ), true )['version'] ?? '';
+	if ( 200 !== wp_remote_retrieve_response_code( $response ) || ! is_string( $version ) || ! preg_match( '/\A\d+(\.\d+)+\z/', $version ) ) {
 		return $update;
 	}
 	return array(
@@ -74,6 +65,21 @@ function myplugin_check_update( $update, $plugin_data, $plugin_file ) {
 		'version' => $version,
 		'url'     => 'https://example.com/myplugin/',
 		'package' => "https://updates.example.com/myplugin/myplugin-{$version}.zip",
+	);
+}
+// Core opens "View details" by slug. Without this answer it asks WordPress.org, where the slug is unknown or belongs to another plugin.
+add_filter( 'plugins_api', 'myplugin_plugin_details', 10, 3 );
+function myplugin_plugin_details( $result, $action, $args ) {
+	if ( 'plugin_information' !== $action || 'myplugin' !== ( $args->slug ?? '' ) ) {
+		return $result;
+	}
+	$plugin = get_plugin_data( __FILE__ );
+	return (object) array(
+		'name'     => $plugin['Name'],
+		'slug'     => 'myplugin',
+		'version'  => get_site_transient( 'update_plugins' )->response[ plugin_basename( __FILE__ ) ]->new_version ?? $plugin['Version'],
+		'homepage' => 'https://example.com/myplugin/',
+		'sections' => array( 'description' => $plugin['Description'] ),
 	);
 }
 ```
