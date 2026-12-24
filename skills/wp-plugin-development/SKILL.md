@@ -107,7 +107,7 @@ See:
 - Services:
   - `references/security/services/01-disclose-services.md` (any call to a third-party service)
   - `references/security/services/02-outbound-requests.md` (outbound HTTP requests, above all to a URL from input or settings)
-  - `references/security/services/03-redirects.md` (redirecting to a request-supplied URL)
+  - `references/security/services/03-redirects.md` (any redirect, above all to a URL from the request or a setting)
   - `references/security/services/04-ai-client-credentials.md` (AI features)
   - `references/security/services/05-auth-cookies-sessions.md` (logging users in, session tokens, auth cookies)
   - `references/security/services/06-user-creation-updates.md` (creating or updating users, roles or passwords)
