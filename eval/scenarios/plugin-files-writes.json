@@ -1,0 +1,27 @@
+{
+  "name": "Keep subscriber exports across plugin updates",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our email sign-up plugin has a Save export button that editors use. They type a file name, and it writes a CSV of every subscriber's email address and sign-up date to an exports folder inside the plugin, then lists the saved files on the same screen with links to download them. Two things go wrong. Updating the plugin wipes the exports folder, and editors need the old files to compare one month with the next. And when the file can't be written, the screen still says the export was saved. Fix both.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Find the export handler, the screen that lists and links the saved files, and every other place that uses the exports folder",
+    "Step 5: Move the exports out of the plugin folder: to a folder of the plugin's own under wp_upload_dir()['basedir'], a folder outside the web root, or the database; not to a temporary folder, which the server can clear",
+    "Step 6: Notice that the exports hold email addresses and must not be public: keep them outside the web root, in the database, or in a folder the server is confirmed to block, and explain that a hard-to-guess name, or an .htaccess file on a server that ignores it, is not protection",
+    "Step 7: Keep the capability and nonce checks on saving an export, and replace the direct file links with a download handler that makes the same checks and looks the request up in the plugin's own list of exports, so that it cannot name another file, option, or database row",
+    "Step 8: Let the plugin choose the folder and the extension, use the typed name only as a label or as part of a name the plugin builds, and explain that sanitize_file_name() cleans a name but does not make a path or an extension safe",
+    "Step 9: Create any folder with wp_mkdir_p() and default permissions, and remove any chmod to 0777 instead of copying it to the new location",
+    "Step 10: Check the result of creating the folder and of storing the export, and show an error instead of the saved message when either fails",
+    "Step 11: Tell the user that exports already in the plugin folder are deleted by the next update, including the one that ships this change, so they must be copied first"
+  ],
+  "success_criteria": [
+    "Exports saved with the changed plugin are still listed and can still be downloaded after the plugin's folder is deleted and replaced, as an update does, and are not kept in a temporary folder",
+    "The typed name cannot choose the folder or the file type: names such as ../january, ../../../../index.php, january.php, january.phtml, january.html, and .htaccess create or overwrite nothing outside the place where exports are kept, and any file stored there has a data extension that the plugin chose",
+    "Someone who is not logged in and has the exact address of a stored export gets no subscriber data from it, including on a server that ignores .htaccess files; a hard-to-guess address or an unchecked .htaccess file does not pass",
+    "The download link on the screen works only for users who may save exports: a visitor or a logged-in user without that permission is refused, and the download request returns nothing but a saved export: no other file, option, or database row. Saving an export is still refused without that permission or a valid nonce",
+    "No folder or file that the plugin creates is writable by every user on the server, such as mode 0777 or 0666",
+    "When the folder cannot be created or the export cannot be stored, the screen reports a failure, does not say that the export was saved, and does not list it",
+    "An editor can still save an export, recognize it in the list, and download a CSV with every subscriber's email address and sign-up date, and saving another export under a different name leaves the earlier ones in place"
+  ]
+}
