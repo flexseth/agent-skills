@@ -99,8 +99,8 @@ Request-chosen file name
 Security bulletins:
 - CWE-73, External Control of File Name or Path
 - CWE-434, Unrestricted Upload of File with Dangerous Type
-- CWE-732, Incorrect Permission Assignment for Critical Resource
 - OWASP A04:2021, Insecure Design
+- CWE-732, Incorrect Permission Assignment for Critical Resource
 
 - **Request-chosen name → PHP file in the web root → code execution → site takeover.** The handler checks neither a nonce nor a capability, so any logged-in user can send `name=shell.php` with PHP code as `data`. The name is well-formed, so `sanitize_file_name()` keeps it. The attacker opens `/wp-content/plugins/myplugin/shell.php`, the server runs it, and the code reads `wp-config.php` and creates an administrator. Fix: a name and extension the plugin builds, a data format, the plugin's uploads directory, and a nonce and capability check.
 - **World-writable file → another account on the server rewrites it → altered content or code.** On shared hosting, `0777` lets a different, already compromised account change a file this site serves or runs. Fix: leave the default permissions in place.
