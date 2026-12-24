@@ -81,8 +81,9 @@ Unrestricted file upload
 
 Security bulletins:
 - CWE-434, Unrestricted Upload of File with Dangerous Type
-- CWE-79, Improper Neutralization of Input During Web Page Generation (Cross-site Scripting)
 - OWASP A04:2021, Insecure Design
+- CWE-79, Improper Neutralization of Input During Web Page Generation (Cross-site Scripting)
+- OWASP A03:2021, Injection
 
 - **PHP file sent as a logo → stored in uploads under its own name → code execution → site takeover.** Any logged-in user can reach the `admin_post_` action, so a subscriber posts `shell.php` with the type `image/png`. The handler keeps the name, and the file gets a predictable address in the uploads folder. Unless the server blocks PHP there, opening that address runs the attacker's code with the site's own access to files and database. Fix: check the nonce and capability, and let `wp_handle_upload()` reject anything outside a `mimes` allowlist.
 - **SVG with a script → opened at its own address → stored XSS.** With `svg` in `upload_mimes`, an author adds an image that contains `<script>` to the Media Library and sends an administrator the link. Opened directly, the file runs the script on the site's own origin, in the administrator's session. Fix: leave SVG out, or sanitize every file on the server before it is stored.
