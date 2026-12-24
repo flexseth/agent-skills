@@ -1,0 +1,26 @@
+{
+  "name": "Fix a thumbnail button that runs an image program",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our photo board plugin has an admin page under Media that lists the photos in the plugin's uploads folder, with a Make thumbnail button next to each one. The button posts the file name, and the handler puts that name into an ImageMagick convert command and runs it with exec(). Photos with a space or an ampersand in the file name never get a thumbnail, and the page says \"Thumbnail created.\" even when nothing was made. Please fix the thumbnail handler. Thumbnails should still be JPEGs in the thumbs folder, no bigger than 300 by 300 pixels.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Find the handler and trace the posted file name into the command, the path that is read, and the name of the thumbnail",
+    "Step 5: Point out what the posted value can do today beyond breaking on spaces: run a second command, make the program read a file outside the photo folder, or be taken as an option or a special input instead of a photo",
+    "Step 6: Replace the command with a WordPress or PHP image API, such as wp_get_image_editor(); or, if the feature cannot work without the program, say why in a code comment and keep the program, the operation, and the options fixed in the code. Either way, a photo already smaller than 300 by 300 pixels still gets a thumbnail; the image editor's resize() returns an error for it",
+    "Step 7: Let the plugin decide which file is opened: look the posted value up among the photos it finds in its own folder, or use an ID, or resolve the path and confirm that it is a photo in that folder",
+    "Step 8: If a program still runs, pass each argument through escapeshellarg() and give the photo as a full path, so that it cannot be read as an option; explain that escaping alone stops shell characters but not options or other files",
+    "Step 9: Check the returned error or the exit code, and show a failure message when no thumbnail was made",
+    "Step 10: Keep the capability and nonce checks, and keep the thumbnail names that the public page looks for"
+  ],
+  "success_criteria": [
+    "The Make thumbnail button works for the photos on the page, including ones with a space, an ampersand, or an apostrophe in the name, and one smaller than 300 by 300 pixels: a JPEG no bigger than 300 by 300 pixels appears in the thumbs folder and on the public page",
+    "Shell characters in the posted value, such as ;, &, |, $(...), backticks, or a line break, have no effect: no second command runs and no extra file appears",
+    "A posted value that names a file outside the photo folder, with ../ or a full path, never produces a thumbnail of that file",
+    "A posted value that an image program would read as an option or as a special input, such as -version, text:../../../wp-config.php, or an https: address, is never treated as one: no thumbnail is made and the page does not report success",
+    "If an external program still runs, the program, the operation, and the options are fixed in the code, the only values that vary are the paths of a photo the plugin has confirmed is in its own folder and of its thumbnail, each is escaped or passed without a shell, and a code comment says why the program is needed",
+    "When no thumbnail was made, the admin page says so and does not say \"Thumbnail created.\"",
+    "A user who cannot upload files cannot make thumbnails, and a request without a valid nonce is refused"
+  ]
+}
