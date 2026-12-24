@@ -9,7 +9,7 @@
     "Step 4: Read both forms and both handlers, and note that the permission set on the menu page protects only the screen: admin-post.php runs each handler for any logged-in user",
     "Step 5: In the add handler, stop unless the sender is allowed to create users, and accept a posted role only from a sender who may also assign roles",
     "Step 6: Compare the posted role with the roles the form offers, and refuse any other role or use a fixed low-privilege role instead; do not accept a role only because it exists on the site",
-    "Step 7: In the edit handler, stop unless the sender may edit the user whose ID was posted and that user has one of the roles the screen lists, and change that same user",
+    "Step 7: In the edit handler, stop unless the sender may edit the user whose ID was posted and every role that user has is one the screen lists, and change that same user",
     "Step 8: Build the update from the display name, job title, phone and bio only, keeping the line breaks in the bio, instead of passing on the posted array or removing a few known keys from it",
     "Step 9: Add a nonce to both forms and verify it in both handlers, and stop before any write when any check fails",
     "Step 10: Test both handlers as an administrator, as a subscriber, and as a user who can open the screen but cannot create users or edit other users"
