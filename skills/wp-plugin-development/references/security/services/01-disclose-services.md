@@ -13,7 +13,7 @@
   - what the service is;
   - what it is used for;
   - what data is sent and when, including what WordPress adds: by default, the `User-Agent` header of an HTTP API request carries the WordPress version and the site URL;
-  - a link to its Terms of Service and/or Privacy Policy. If you do not have the address, ask for it; never invent one.
+  - a link to its Terms of Service and/or Privacy Policy. If you do not have the address, ask for it. Until the answer comes, leave a clearly marked placeholder in the readme and tell the user that it is there. Never invent an address.
 - Get consent through a setting that is off by default, or through registration with the service. Say next to the setting what is sent and to whom, and check the setting immediately before every request, so that turning it off stops the next one.
 - Send only the fields the stated purpose needs. Leave out email addresses, names, and site URLs, hashed or not, when the purpose works without them.
 - Follow Plugin Directory Guidelines [6, Software as a Service is permitted](https://developer.wordpress.org/plugins/wordpress-org/detailed-plugin-guidelines/#6-software-as-a-service-is-permitted) and [7, Plugins may not track users without their consent](https://developer.wordpress.org/plugins/wordpress-org/detailed-plugin-guidelines/#7-plugins-may-not-track-users-without-their-consent).
