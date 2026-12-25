@@ -27,9 +27,9 @@ $response = wp_remote_get( $_POST['url'], array( 'sslverify' => false ) );
 echo wp_remote_retrieve_body( $response );
 wp_die();
 
-// Safe: (1) a fixed service. The host is a constant, and the caller supplies only an encoded value.
+// Safe: (1) a fixed service. The host is a constant, the caller supplies only an encoded value, and redirects are off, so the service cannot send the request on to another address.
 function myplugin_search( $term ) {
-	return wp_remote_get( add_query_arg( 'q', rawurlencode( $term ), 'https://api.example.com/v1/search' ) );
+	return wp_remote_get( add_query_arg( 'q', rawurlencode( $term ), 'https://api.example.com/v1/search' ), array( 'redirection' => 0 ) );
 }
 
 // Safe: (2) known services. Only a listed host is contacted, only over HTTPS, and a redirect cannot leave the list.
