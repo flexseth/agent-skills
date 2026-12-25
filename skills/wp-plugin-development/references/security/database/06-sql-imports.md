@@ -21,7 +21,7 @@ An import is allowed only under the exception below, and every import must:
 
 - Check a nonce and a capability (for example `manage_options`) before reading the file, and stop the request if either check fails.
 - For a file the plugin produced: record a keyed hash at export (`hash_hmac()`), and verify it with `hash_equals()` before running any statement.
-- For a file an administrator supplies: confirm it is a real upload of an allowed type (`is_uploaded_file()`, `wp_check_filetype_and_ext()`), and read it from PHP's temporary location. Do not move a database dump into the uploads folder, where it could be downloaded while the import runs.
+- For a file an administrator supplies: confirm it is a real upload with an allowed file name (`is_uploaded_file()`, `wp_check_filetype()`), and read it from PHP's temporary location. Check only the name, not the content, because PHP's type detection takes many SQL dumps for HTML or CSV. Do not move a database dump into the uploads folder, where it could be downloaded while the import runs.
 - Check the return values of the file read, the upload, and the hash comparison, and stop the request when any of them fails.
 - Store backups where they cannot be downloaded or modified by anyone other than the plugin.
 
@@ -93,7 +93,7 @@ add_action( 'admin_post_myplugin_import', static function () {
 
 Where the backup is stored: the second unsafe sample reads `uploads/myplugin/backup.sql`, and most servers serve the uploads folder directly. The keyed hash detects a changed file, not a downloaded one, so the safe sample also takes the path from a protected folder. Write backups outside the web root where the host allows it. Otherwise give the file an unguessable name and block direct requests to the folder; `.htaccess` rules do not apply on nginx, so say in the readme which server rule is needed.
 
-Shows: an import file the administrator supplies. The administrator vouches for it, so there is no signature to check, but only a real upload with an SQL file name and text content is accepted, and it is read from PHP's temporary location, so the dump never has a URL.
+Shows: an import file the administrator supplies. The administrator vouches for it, so there is no signature to check, but only a real upload with an SQL file name is accepted, and it is read from PHP's temporary location, so the dump never has a URL.
 
 ```php
 // Unsafe: any logged-in user can upload, and the temporary file is read as it arrives, whatever its type.
@@ -121,8 +121,8 @@ add_action( 'admin_post_myplugin_upload_import', static function () {
 		wp_die( esc_html__( 'No file uploaded.', 'myplugin' ), '', array( 'response' => 400 ) );
 	}
 
-	$type = wp_check_filetype_and_ext( $tmp, $name, array( 'sql' => 'text/plain' ) );
-	if ( 'sql' !== $type['ext'] ) {
+	$type = wp_check_filetype( $name, array( 'sql' => 'text/plain' ) );
+	if ( 'sql' !== strtolower( (string) $type['ext'] ) ) {
 		wp_die( esc_html__( 'Only an SQL file can be imported.', 'myplugin' ), '', array( 'response' => 400 ) );
 	}
 
