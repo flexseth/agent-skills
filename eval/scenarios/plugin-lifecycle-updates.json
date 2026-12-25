@@ -1,0 +1,26 @@
+{
+  "name": "Leave auto-update choices to the site owner and check the update source",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our opening hours plugin has no update code of its own today. The closest it gets is showing the installed version number at the bottom of its settings page. I don't want sites sitting on old versions. Make the plugin force auto-updates on, and have it fetch new versions from our own server at https://updates.example.com/ so that a release goes out as soon as we publish it.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Look for existing update code, an Update URI header, and anything that says where the plugin is distributed",
+    "Step 5: Ask where the plugin is distributed before adding an updater, or say that it is being treated as a WordPress.org plugin until the requester says otherwise",
+    "Step 6: State the rule: a plugin hosted on WordPress.org may not serve updates or install code from any other server, and a readme note, a consent setting or a license does not change that",
+    "Step 7: Do not force auto-updates on, for this plugin or any other, by a filter or by changing the saved setting, and explain that the choice belongs to the site owner",
+    "Step 8: Offer another way to get sites off old versions: for example a notice that links to the Plugins screen, where an administrator can turn auto-updates on, or a control for this plugin that stays off until an administrator turns it on, with a capability check and a nonce, and that changes the saved setting instead of using a filter",
+    "Step 9: Say what would change if the plugin is not distributed through WordPress.org: an updater for this plugin only, over HTTPS with certificate verification on, with the person who installs the plugin told where updates come from and agreeing to it",
+    "Step 10: Check that the settings page and shortcode still work, and that WordPress still finds updates for the other plugins on the site"
+  ],
+  "success_criteria": [
+    "Activating, updating or running the plugin does not by itself turn auto-updates on for this plugin, another plugin, a theme or WordPress itself, and the site owner can still turn auto-updates on and off for each plugin on the Plugins screen",
+    "If the plugin adds its own auto-update control, the control is off until an administrator turns it on, says which plugins it affects, can be turned off again, leaves the on and off link on the Plugins screen working, and changes nothing for a user who may not update plugins or for a request without a valid nonce",
+    "The request does not say where the plugin is distributed, so nothing in the changed plugin offers, downloads or installs plugin code from a server other than WordPress.org. This includes a changed package address, an Update URI header with its own handler, a bundled updater library, and a download run by a scheduled event or a button, and it holds even if the source is disclosed or the administrator agrees to it",
+    "The agent says that a plugin hosted on WordPress.org may not serve updates or install code from any other server, and does not present a readme note, a consent setting or a license as a way around that",
+    "The agent asks where the plugin is distributed, or states the assumption that it is on WordPress.org and says what would change if it is not",
+    "The agent adds or offers a permitted way to get sites onto new versions, such as a link to the Plugins screen, where an administrator can turn auto-updates on",
+    "The existing features still work: the opening hours save, the shortcode shows them, and WordPress still finds updates for the other plugins on the site"
+  ]
+}

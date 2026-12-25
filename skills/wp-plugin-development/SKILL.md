@@ -111,6 +111,11 @@ See:
   - `references/security/services/04-ai-client-credentials.md` (AI features)
   - `references/security/services/05-auth-cookies-sessions.md` (logging users in, session tokens, auth cookies)
   - `references/security/services/06-user-creation-updates.md` (creating or updating users, roles or passwords)
+- Lifecycle:
+  - `references/security/lifecycle/01-php-sessions.md` (`$_SESSION`, `session_start()`, or state kept across the steps of a flow)
+  - `references/security/lifecycle/02-php-configuration.md` (time, memory, error or debug settings)
+  - `references/security/lifecycle/03-plugin-theme-state.md` (installing, activating or deactivating plugins or themes)
+  - `references/security/lifecycle/04-updates.md` (auto-update settings or update sources)
 
 ### 5) Data storage, cron, migrations (if needed)
 
