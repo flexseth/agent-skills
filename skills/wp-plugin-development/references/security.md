@@ -26,9 +26,10 @@ Consult this **security reference** when
 - failing closed when a security check fails
 
 **Files**
-- executing or including code
 - handling uploads
-- writing outside the plugin's uploads subdirectory
+- writing files, and checking paths before reading or deleting
+- deserializing untrusted data
+- including, downloading, or evaluating code, and running shell commands
 
 **External services**
 - documenting external services in the readme
@@ -58,7 +59,7 @@ Work through the sections that apply to the change:
 - [ ] Request values that select names, paths, callbacks, capabilities, or targets go through a fixed allowlist or map.
 - [ ] Output is escaped late, including shortcode, dynamic block, and filter callback output.
 - [ ] SQL uses `$wpdb->prepare()` for values and allowlisted identifiers.
-- [ ] No code execution, executable uploads, or writes outside the plugin's uploads subdirectory.
+- [ ] No code execution or executable uploads; by default, no writes outside the plugin's uploads subdirectory (narrow exceptions in `files/02-file-writes.md`).
 - [ ] No `unserialize()` / `maybe_unserialize()` of untrusted data; magic methods have no dangerous side effects.
 - [ ] Each weakness was assessed for what it unlocks when chained with others, not in isolation.
 - [ ] External services are documented in the readme; credentials come from platform APIs.
@@ -208,64 +209,15 @@ Each directive is summarized here. The full rules (Prohibited, Required, Excepti
 
 ## Code Execution, Uploads, and Files
 
-**Prohibited**
+Each directive is summarized here. The full rules (Prohibited, Required, Exceptions), code samples, and attack methodology are in its own file, which `SKILL.md` lists.
 
-- Features that let users insert arbitrary PHP, JavaScript, or CSS to be executed or output on the site.
-- `eval()`, `create_function()`, `assert()` with string code, and `include` / `require` of user-controlled or remote paths.
-- Downloading and executing third-party code, or writing executable code (`.php`, `.phtml`, `.phar`, etc.) to disk.
-- Shell commands built from input (`exec()`, `shell_exec()`, `system()`, `passthru()`, `proc_open()`, `popen()`, backticks). When a feature must run an external program, use a fixed command, pick arguments from an allowlist, and wrap each one in `escapeshellarg()`.
-- Adding executable or active file types (PHP variants, HTML, JavaScript, `.htaccess`) to `upload_mimes`, or using `ALLOW_UNFILTERED_UPLOADS`.
-- Storing persistent data in the plugin directory. It is replaced on every update and is often not writable.
-- `unserialize()` or `maybe_unserialize()` on data an attacker can influence (request parameters, cookies, remote responses, imported files, values written without the options/meta APIs). Use JSON (`wp_json_encode()` / `json_decode()`) for data that crosses a trust boundary.
-- Setting file or directory permissions to world-writable (`0777`, `0666`). Let WordPress defaults apply (`wp_mkdir_p()`, `FS_CHMOD_DIR` / `FS_CHMOD_FILE`).
-
-**Required**
-
-- Handle uploads with `wp_handle_upload()` (or `media_handle_upload()`) rather than `move_uploaded_file()`, and pass a `mimes` allowlist when the feature accepts only certain types.
-- By default, write files only under a plugin-specific directory in `wp_upload_dir()['basedir']`, with names the plugin controls.
-- Before destructive operations (`unlink()`, `rmdir()`, `wp_delete_file()`), resolve the real path and confirm it is inside the directory the plugin owns.
-- Reject stream wrappers (`wp_is_stream()`) in request-supplied paths. On PHP 7.4, a `phar://` path passed to `file_exists()`, `is_file()`, `filesize()`, and similar functions deserializes the archive's metadata.
-- Keep magic methods free of side effects. `__wakeup()`, `__destruct()`, and `__toString()` must not delete or write files, include paths, or call callbacks stored in properties; otherwise any deserialization bug elsewhere on the site can use the class as a gadget. Classes that hold paths, callbacks, or credentials and are never meant to be serialized should refuse it:
-
-  ```php
-  public function __wakeup() {
-  	throw new \LogicException( 'This class cannot be unserialized.' );
-  }
-  ```
-
-  A private `__clone()` on a singleton only prevents a second instance; it is not a security control.
-- If deserialization of stored data is unavoidable, restrict it: `unserialize( $data, array( 'allowed_classes' => false ) )`.
-
-
-### Hardening Uploads
-```php
-// Unsafe: persistent data in the plugin folder, with a request-chosen file name.
-file_put_contents( plugin_dir_path( __FILE__ ) . $_POST['name'] . '.php', $data );
-
-// Safe: plugin subdirectory of uploads, fixed name, non-executable format.
-$uploads = wp_upload_dir();
-$dir     = trailingslashit( $uploads['basedir'] ) . 'myplugin';
-if ( $uploads['error'] || ! wp_mkdir_p( $dir ) ) {
-	return new WP_Error( 'myplugin_storage', __( 'Storage is unavailable.', 'myplugin' ) );
-}
-file_put_contents( $dir . '/export.json', wp_json_encode( $data ) );
-
-// Safe delete: target must resolve inside the plugin's directory.
-$base   = realpath( $dir );
-$target = realpath( $dir . '/' . sanitize_file_name( $requested_file ) );
-if ( false === $base || false === $target || 0 !== strpos( $target, $base . DIRECTORY_SEPARATOR ) ) {
-	return new WP_Error( 'myplugin_invalid_path', __( 'Invalid file.', 'myplugin' ) );
-}
-wp_delete_file( $target );
-```
-
-**Exceptions** (each needs a stated functional reason)
-
-- Drop-ins such as `object-cache.php` or `advanced-cache.php` for caching plugins, written only on an explicit administrator action and removed when the feature is turned off.
-- Backup archives, protected from direct download (unguessable names, deny rules, or storage outside the web root).
-- Temporary files from `wp_tempnam()`, deleted when the operation ends.
-- Root-level files that an integration requires (for example, a service verification file), created only on an explicit administrator action.
-- SVG uploads, only when sanitized server-side by a maintained sanitizer.
+- **FILE-1, uploads:** check a nonce and, unless the form is public, a capability, prefer `wp_handle_upload()` or `media_handle_upload()` with a `mimes` allowlist when types are limited, and never allow executable or active types, including unsanitized SVG (`files/01-uploads.md`).
+- **FILE-2, file writes:** never store persistent data in the plugin directory or write executable code to disk (drop-ins excepted). By default, write only under a plugin directory in `wp_upload_dir()['basedir']`, and always use a path the request cannot change, default permissions, and a location no URL reaches for private data (`files/02-file-writes.md`).
+- **FILE-3, paths and deletes:** before a destructive operation on any path that is not written in the code, and before reading or serving a request-chosen file, check a nonce and a capability (browser requests), reject stream wrappers, confirm with `realpath()` that the path is inside the base folder, and confirm that the feature created the file (`files/03-paths-and-deletes.md`).
+- **FILE-4, deserialization:** by default, use JSON instead of `unserialize()` or `maybe_unserialize()`, never call them on data an attacker can influence, even with `allowed_classes => false`, and keep magic methods free of side effects (`files/04-deserialization.md`).
+- **FILE-5, includes and remote code:** pick included files from a fixed map of allowed keys, never build an `include` or `require` path from a request, stored, or remote value, and ship all code in the plugin instead of downloading it. Installs through core's installer and updates follow Operational and Lifecycle Safeguards below (`files/05-includes-remote-code.md`).
+- **FILE-6, no code evaluation:** never add a feature that runs or prints arbitrary user-supplied PHP, JavaScript, or CSS, even for administrators, and never use `eval()`, `create_function()`, or `assert()` on string code; offer structured settings or hooks instead (`files/06-no-code-evaluation.md`).
+- **FILE-7, shell commands:** use a PHP or WordPress API; only when none does the job, run a fixed command with every argument other than the file from an allowlist, a file path the plugin resolved, and every argument in `escapeshellarg()` (`files/07-shell-commands.md`).
 
 ## External Services, Credentials, and Privileged State
 

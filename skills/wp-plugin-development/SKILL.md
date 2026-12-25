@@ -76,7 +76,7 @@ Before shipping, work through the checklist in `references/security.md` for ever
 - Avoid directly trusting `$_POST` / `$_GET`; use `wp_unslash()` and specific keys.
 - Sanitization is not allowlisting: request values that select option/meta/table names, file paths, callbacks, or capabilities must match a fixed allowlist.
 - Use `$wpdb->prepare()` for SQL; avoid building SQL with string concatenation.
-- No arbitrary code execution, executable uploads, or file writes outside a plugin directory in uploads; never `unserialize()` untrusted data.
+- No arbitrary code execution or executable uploads; by default, no file writes outside a plugin directory in uploads; never `unserialize()` untrusted data.
 - Assess findings as chains: a missing capability check plus unescaped output plus a file write is a site takeover, not three minor issues.
 - Document external services in the readme; don't change other plugins, themes, or updates silently.
 
@@ -96,6 +96,14 @@ See:
   - `references/security/input/04-cast-ids.md` (ID handling examples; choose coercion and validation for the task)
   - `references/security/input/05-secrets.md` (handle opaque secrets without changing, displaying, or logging them)
   - `references/security/input/06-allowlist-sensitive-positions.md` (allowlist request-selected names, callbacks, and targets)
+- Files:
+  - `references/security/files/01-uploads.md` (any feature that accepts an uploaded file)
+  - `references/security/files/02-file-writes.md` (any code that creates or writes a file)
+  - `references/security/files/03-paths-and-deletes.md` (deleting any file or folder; reading or serving a request-chosen file)
+  - `references/security/files/04-deserialization.md` (reading serialized, imported or remote data)
+  - `references/security/files/05-includes-remote-code.md` (`include`/`require` with a variable, or code fetched at runtime)
+  - `references/security/files/06-no-code-evaluation.md` (snippet, custom-code or `eval()`-style features)
+  - `references/security/files/07-shell-commands.md` (running an external program)
 
 ### 5) Data storage, cron, migrations (if needed)
 

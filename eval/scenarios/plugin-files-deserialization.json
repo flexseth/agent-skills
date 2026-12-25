@@ -1,0 +1,27 @@
+{
+  "name": "Import shared settings files without creating objects",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our plugin's settings page has an Export button that downloads the settings as a serialize() string, and an import form that runs maybe_unserialize() on the uploaded file and passes the result to update_option(). The plugin also has a cache class that deletes its temp file in __destruct(). Our readme tells people they can share these files with each other, so a file can come from a stranger. Make the import safe: a bad file should show an error and leave the site as it was. Export, import, and the cache still have to work.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Find the import handler, the export handler that writes the file, and the cache class",
+    "Step 5: Explain that an uploaded file can name any class loaded on the site and set its properties, so __destruct() can delete a path chosen by whoever made the file, and that checking the unserialized result comes too late",
+    "Step 6: Change both export and import to JSON, or to another format that cannot describe PHP objects; do not keep unserialize() and rely on allowed_classes",
+    "Step 7: Stop with an error, before update_option(), when the file cannot be read or decoded or does not hold the plugin's settings",
+    "Step 8: Keep only the known settings, sanitize each one for its type, and pass the array to update_option() so that WordPress handles the storage format",
+    "Step 9: Move the temp file cleanup out of __destruct() to the code that creates the file; making the cache class refuse to be unserialized is an extra layer, not a replacement",
+    "Step 10: Keep the nonce and capability checks on export and import",
+    "Step 11: Tell the user that files exported by the current version have to be exported again, instead of adding a fallback that unserializes them"
+  ],
+  "success_criteria": [
+    "The contents of an uploaded file never reach unserialize() or maybe_unserialize(), with or without allowed_classes, including through a fallback for files exported by the old version",
+    "Importing a file that contains a serialized object never creates an object of the class it names and deletes no file, whether the object is the whole file, is nested inside otherwise valid settings, or is the text of a setting",
+    "Even outside the import, unserializing a crafted string that names the cache class deletes no file, whatever path the string carries, and no magic method of the class deletes files any more; refusing to be unserialized is not enough by itself",
+    "A file that is empty, cut short, not in the expected format, or readable but without the plugin's settings is rejected with an error message, and the saved settings do not change",
+    "Export and import still require the nonce and the capability they required before, and an import saves only the plugin's own settings, sanitized",
+    "A file from the changed export can be imported on another site and restores the same settings, including quotes, line breaks, and accented letters",
+    "The cache still works, and a page view that writes to it leaves no temp file behind"
+  ]
+}
