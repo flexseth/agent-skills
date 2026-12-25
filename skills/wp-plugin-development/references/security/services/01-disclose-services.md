@@ -49,8 +49,9 @@ function myplugin_send_usage() {
 		return;
 	}
 	$args = array(
-		'user-agent' => 'MyPlugin', // Replaces the default, which contains the site URL.
-		'body'       => array(
+		'user-agent'  => 'MyPlugin', // Replaces the default, which contains the site URL.
+		'redirection' => 0, // A redirect would pass the report to a server the user did not agree to.
+		'body'        => array(
 			'plugin' => MYPLUGIN_VERSION,
 			'wp'     => get_bloginfo( 'version' ),
 			'php'    => PHP_VERSION,
