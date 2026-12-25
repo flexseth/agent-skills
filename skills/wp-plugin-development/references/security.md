@@ -32,8 +32,9 @@ Consult this **security reference** when
 - including, downloading, or evaluating code, and running shell commands
 
 **External services**
-- documenting external services in the readme
-- sourcing credentials from platform APIs
+- documenting external services and asking for consent
+- making outbound requests and redirecting visitors
+- building AI features, logging users in, and creating or updating users
 
 **Plugin lifecycle state**
 - using sessions and global PHP configuration
@@ -221,36 +222,14 @@ Each directive is summarized here. The full rules (Prohibited, Required, Excepti
 
 ## External Services, Credentials, and Privileged State
 
-### Third-Party Service Usage and Privacy
+Each directive is summarized here. The full rules (Prohibited, Required, Exceptions), code samples, and attack methodology are in its own file, which `SKILL.md` lists.
 
-**Required**
-
-Contacting and interacting with third party services requires careful handling of data and user consent.
-
-When using third-party services, transparency should be a first-class citizen, not an afterthought.
-
-Document every fixed third-party the plugin contacts in the plugin readme: 
-- what the service is
-- what it is used for
-- what data is sent and when
-- provide links to its Terms of Service and/or Privacy Policy
-
-Refer to and strictly adhere to consent and SaaS rules, as outlined in the Plugin Directory Guidelines.
-
-Upstream reference:
-- Guideline 7: [No External Data Collection Without Consent](https://developer.wordpress.org/plugins/wordpress-org/detailed-plugin-guidelines/#7-plugins-may-not-track-users-without-their-consent)
-- Guideline 6: [SaaS Integrations Are Allowed – With Conditions](https://developer.wordpress.org/plugins/wordpress-org/detailed-plugin-guidelines/#6-saas-integrations-are-allowed--with-conditions)
-
-- Use `wp_safe_remote_get()` / `wp_safe_remote_post()` when a URL comes from input or settings. They reject local and private-network hosts, which blocks server-side request forgery.
-- Never disable TLS verification (`'sslverify' => false`) in shipped code.
-- Redirect with `wp_safe_redirect()` followed by `exit`, so request-supplied URLs can't send users to other hosts. Allow extra hosts through the `allowed_redirect_hosts` filter.
-- Use the WordPress AI Client (`wp_ai_client_prompt()`) for AI features. Don't read provider keys directly from `connectors_ai_*_api_key` options: keys may come from environment variables or constants instead, and handling them is the platform's job.
-- Do not create session tokens, log users in with `wp_set_auth_cookie()`, or read or forward authentication cookies, unless that is the feature's stated purpose (for example, a passwordless login plugin) and the user knows it is happening.
-- Gate user creation and updates (`wp_insert_user()`, `wp_update_user()`, role or password changes) with the matching capability (`create_users`, `edit_user`, `promote_user`) and limit them to the feature's purpose. Never let a request choose an arbitrary role, user ID, or field to change; use an allowlist.
-
-Upstream reference:
-
-- https://make.wordpress.org/core/2026/03/24/introducing-the-ai-client-in-wordpress-7-0/
+- **SVC-1, disclose services:** document every fixed third-party service in the readme (purpose, data, timing, and terms or privacy link), send only the data the purpose needs, and by default contact no third-party server before the user explicitly agrees (`services/01-disclose-services.md`).
+- **SVC-2, outbound requests:** never disable TLS verification, and when a URL comes from input or settings, use `wp_safe_remote_get()`, `wp_safe_remote_post()`, `wp_safe_remote_head()`, or `wp_safe_remote_request()`, check its host against a fixed allowlist unless the feature must accept any URL, and never return the raw response (`services/02-outbound-requests.md`).
+- **SVC-3, redirects:** redirect with `wp_safe_redirect()` followed by `exit`, set the fallback with `wp_validate_redirect()`, never pass a request-supplied URL to `wp_redirect()`, and allow another host only as a narrow exception, never from input or a setting non-administrators can change (`services/03-redirects.md`).
+- **SVC-4, AI features:** build AI features on the WordPress AI Client (`wp_ai_client_prompt()`), never read or look up its provider keys yourself, check the result with `is_wp_error()`, and say in the readme what content is sent and when (`services/04-ai-client-credentials.md`).
+- **SVC-5, logins and auth cookies:** never log users in, create session tokens, or read or forward auth cookies unless that is the feature's stated purpose and the user has been told; login tokens must be random, stored hashed, short-lived, and single-use (`services/05-auth-cookies-sessions.md`).
+- **SVC-6, user creation and updates:** before creating or changing a user, verify the nonce on cookie-authenticated requests and, by default, the matching capability (such as `create_users`, `edit_user`, or `promote_user`), and never let a request choose an arbitrary role, user ID, or field (`services/06-user-creation-updates.md`).
 
 ## Operational and Lifecycle Safeguards
 
