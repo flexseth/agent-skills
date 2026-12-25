@@ -37,7 +37,8 @@ function myplugin_resolve_export( $dir, $name ) {
 	if ( false === $base || false === $target || 0 !== strpos( $target, $base . DIRECTORY_SEPARATOR ) ) {
 		return false;
 	}
-	return is_file( $target ) ? $target : false;
+	// A link to another file in the folder resolves to that file's path, not to the recorded one.
+	return wp_normalize_path( $base . '/' . $name ) === wp_normalize_path( $target ) && is_file( $target ) ? $target : false;
 }
 
 // Safe: the admin-post handler checks the nonce, the capability, and the path before the delete.
