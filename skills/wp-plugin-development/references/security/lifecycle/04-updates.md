@@ -27,8 +27,8 @@ Shows: leave the auto-update setting to the site owner.
 // Unsafe: turns on auto-updates for every plugin on the site, whatever the owner chose.
 add_filter( 'auto_update_plugin', '__return_true' );
 
-// Safe: on the plugin's settings page, change nothing and say where the setting is.
-if ( current_user_can( 'update_plugins' ) ) {
+// Safe: on the plugin's settings page, change nothing and, when the site offers the setting, say where it is.
+if ( current_user_can( 'update_plugins' ) && wp_is_auto_update_enabled_for_type( 'plugin' ) ) {
 	printf(
 		'<p>%1$s <a href="%2$s">%3$s</a></p>',
 		esc_html__( 'You can enable auto-updates for My Plugin on the Plugins screen.', 'myplugin' ),
