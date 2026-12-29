@@ -17,6 +17,7 @@
 
 **Exceptions**
 
+- SQL imports an administrator uploads for a backup or migration feature. Read the file from PHP's temporary location instead of calling `wp_handle_upload()`, which would give the dump a URL. The checks it needs are in `../database/06-sql-imports.md`.
 - SVG, only when the feature needs vector images. Behind the same nonce and capability checks, sanitize the temporary file on the server with a maintained SVG sanitizer, write the clean result back, stop if either step fails, and only then call `wp_handle_upload()`. Listing `svg` in `mimes` alone does not make core accept it, because the type must also be in the site-wide list: add it to `upload_mimes` just before that call, and remove the filter right after. State the reason in a code comment, and in the readme when users are affected.
 
 ## Code
