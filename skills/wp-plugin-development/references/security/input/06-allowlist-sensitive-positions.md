@@ -37,11 +37,17 @@ Shows: verify the nonce, use fixed maps for request-selected targets, and check 
 $name = sanitize_key( wp_unslash( $_POST['option'] ?? '' ) );
 update_option( $name, sanitize_text_field( wp_unslash( $_POST['value'] ?? '' ) ) );
 
-// Safe: the request can only pick from a fixed map.
+// Safe: the request can only pick from a fixed map, and each entry names the sanitizer for its type.
 check_admin_referer( 'myplugin_update_setting' );
 $options = array(
-	'color'  => 'myplugin_color',
-	'layout' => 'myplugin_layout',
+	'color' => array(
+		'option'   => 'myplugin_color',
+		'sanitize' => 'sanitize_hex_color',
+	),
+	'title' => array(
+		'option'   => 'myplugin_title',
+		'sanitize' => 'sanitize_text_field',
+	),
 );
 $key = sanitize_key( wp_unslash( $_POST['setting'] ?? '' ) );
 if ( ! isset( $options[ $key ] ) ) {
@@ -50,7 +56,16 @@ if ( ! isset( $options[ $key ] ) ) {
 if ( ! current_user_can( 'manage_options' ) ) {
 	wp_die( esc_html__( 'Operation not allowed.', 'myplugin' ), '', array( 'response' => 403 ) );
 }
-update_option( $options[ $key ], sanitize_text_field( wp_unslash( $_POST['value'] ?? '' ) ) );
+$value = wp_unslash( $_POST['value'] ?? '' );
+if ( ! is_string( $value ) ) {
+	wp_die( esc_html__( 'Invalid request.', 'myplugin' ), '', array( 'response' => 400 ) );
+}
+$value = call_user_func( $options[ $key ]['sanitize'], $value );
+// sanitize_hex_color() returns null for an invalid color. An empty value clears the setting.
+if ( null === $value ) {
+	wp_die( esc_html__( 'Invalid request.', 'myplugin' ), '', array( 'response' => 400 ) );
+}
+update_option( $options[ $key ]['option'], $value );
 ```
 
 ```php
@@ -146,8 +161,6 @@ Security bulletins:
 - [OWASP A05:2021](https://github.com/OWASP/Top10/blob/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A05_2021-Security_Misconfiguration.md), Security Misconfiguration (lists CWE-15)
 - CWE-862, Missing Authorization
 - OWASP A01:2021, Broken Access Control
-
-This example lets one request value select a system configuration option, so CWE-15 fits; it is not the multi-field mass-assignment case described by [CWE-915](https://cwe.mitre.org/data/definitions/915.html) in directive 02. The missing authorization classification is separate.
 
 - **Attacker-chosen option name → privilege escalation → site takeover.** The attacker finds a handler that passes a request value to `update_option()`, then sends two requests: 1. `option=users_can_register&value=1` opens public registration. 2. `option=default_role&value=administrator` makes every new account an administrator. They register an account and log in as an administrator, then install a plugin or edit plugin files to run code. Sanitization doesn't help, because `sanitize_key()` accepts `default_role` as a well-formed name. If the handler is also missing a capability check, a logged-out visitor can run the whole chain. Fix: authorize the request *and* map the request value to a fixed list of option names.
 - **Attacker-chosen option name → persistent redirect or injected content.** Even without escalation, the attacker can overwrite `siteurl` or `home` to take the site offline, or overwrite an option the theme prints, which gives them stored XSS. Fix: the same fixed map, plus escaping at output.
