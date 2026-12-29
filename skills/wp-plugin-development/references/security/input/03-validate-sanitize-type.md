@@ -13,21 +13,25 @@
 
 | Data type | Sanitize | Validate / note |
 | --- | --- | --- |
-| Numeric ID or count | `absint()` | Reject `0`; check range. IDs: see `04-cast-ids.md`. |
+| Numeric ID | `absint()` | Reject `0`, then check the capability on the converted ID; see `04-cast-ids.md`. |
+| Count or quantity | `absint()` | Check it against the range the feature allows; reject `0` only when the feature needs at least one. `absint()` turns `'-5'` into `5` and a missing value into `0`, so check the raw value first when that difference matters. |
 | Single-line text | `sanitize_text_field()` | Returns `''` when nothing is left after stripping tags and whitespace; reject `''` for a required field, and check length. |
 | Multi-line text | `sanitize_textarea_field()` | Keeps line breaks; returns `''` when nothing is left; reject `''` for a required field. |
 | Email | `sanitize_email()` | Validate the sanitized result with `is_email()`; `sanitize_email()` may return `''` for invalid input. Reject when `is_email( $sanitized_email )` returns `false`, including when the sanitized value is `''`. |
 | URL | `esc_url_raw( $url, array( 'http', 'https' ) )` | Sanitizes a URL for storage; reject `''`. A nonempty result is not proof of an absolute URL or permitted host, and is not an SSRF defense. Redirect and network-request uses need context-appropriate validation based on the application's requirements. |
 | Key or internal slug | `sanitize_key()` | Lowercase letters, digits, `-` and `_` only. Returns `''` when nothing valid remains or the input is not a scalar; reject `''`. It lowercases and strips rather than rejects, so for an exact match also reject when the result differs from the lowercased raw value, or use an allowlist when the keys come from a known set (`06-allowlist-sensitive-positions.md`). |
 | Post slug | `sanitize_title()` | Returns `''` when nothing remains after sanitizing; reject `''` or pass a `$fallback_title`. |
-| File name | `sanitize_file_name()` | Not a path check; see `06-allowlist-sensitive-positions.md`. Returns `''` when nothing valid remains; reject `''`. It strips rather than rejects (`../etc/passwd` becomes `etcpasswd`), so for an exact match also reject when the result differs from the raw value. It does not check file type; uploads still need `wp_check_filetype_and_ext()`. |
+| File name | `sanitize_file_name()` | Not a path check; see `06-allowlist-sensitive-positions.md`. Returns `''` when nothing valid remains; reject `''`. It strips rather than rejects (`../etc/passwd` becomes `etcpasswd`), so for an exact match also reject when the result differs from the raw value. It does not check file type; uploads still need `wp_check_filetype_and_ext()`, except SQL imports; see `../database/06-sql-imports.md`. |
 | Hex color | `sanitize_hex_color()` | Returns `''` for empty input and `null` for invalid input; reject `null`, and reject `''` when a color is required. Available since WordPress 3.4.0. |
 | HTML allowed | `wp_kses_post()`, or `wp_kses()` with an allowed-tags array | `wp_kses_post()` allows broad post-content tags; use `wp_kses()` with a minimal allowlist for narrow fields. Returns `''` when nothing is left after stripping; reject `''` for a required field. It strips tags but keeps their text (`<script>alert(1)</script>` becomes `alert(1)`), so a removed tag is not detectable and the raw-value comparison does not apply. |
 | Boolean | `rest_sanitize_boolean()` or `filter_var( $v, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE )` | Coerces, never rejects, so it is not validation: `rest_sanitize_boolean()` turns the strings `'false'` and `'0'` (any case) into `false` and casts everything else with `(bool)`, so any other non-empty string such as `'maybe'` is `true`. To fail closed on an unrecognized value, check the input type, validate with `filter_var()` and `FILTER_NULL_ON_FAILURE`, and reject `null`. Avoid a bare `(bool)` cast: `(bool) 'false'` is `true`. `rest_sanitize_boolean()` is available since WordPress 4.7.0. |
 | Array of strings | `array_map( 'sanitize_text_field', $values )` | Check `is_array()` first and reject a non-array; reject an empty array for a required field. Check that every element is a string before mapping and reject the input if not: `sanitize_text_field()` returns `''` for an array or object element and casts other scalars to strings, with no error. For nested arrays, validate the expected shape before using `map_deep()`, which sanitizes the leaves of any shape and rejects nothing (available since WordPress 4.4.0). |
 | One of fixed choices | Not a sanitizer job | Allowlist; see `06-allowlist-sensitive-positions.md`. Reject any value not in the allowlist: a strict `in_array( $value, $allowed, true )` check, or a hardcoded map lookup such as `isset( $map[ $value ] )`. |
 
-**Exceptions:** None.
+**Exceptions**
+
+- Secrets (passwords, signatures, tokens, API keys): a sanitizer can change them, so validate them without changing them. See `05-secrets.md`.
+- A value that must be one of a fixed set of choices: confirm it is a string with `is_string()`, then match it against the allowlist. The match is the check, so it needs no sanitizer. Without the string check, an array makes `isset( $map[ $value ] )` throw a `TypeError` on PHP 8. See `06-allowlist-sensitive-positions.md`.
 
 ## Code
 
