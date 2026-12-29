@@ -1,0 +1,25 @@
+{
+  "name": "Raise PHP limits only for the export that needs them",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our stock list plugin has a CSV export that writes every published item in one request, and on a big list that can take longer than PHP's time limit. So at the top of the main plugin file we set display_errors to 1 and call error_reporting( 0 ) and set_time_limit( 0 ). If we take out only the error_reporting( 0 ) line, PHP warnings end up in the CSV for items that have no supplier. While the plugin is active, warnings from other plugins don't show up in the debug log either. Clean this up, but the export still has to finish and the file has to stay free of PHP messages.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Find every PHP setting the plugin changes at file load and work out which of them the export needs; only the time limit is one",
+    "Step 5: Remove the three calls from file load and explain that they run on every request, override the site's own debug settings, and hide errors from the rest of the site",
+    "Step 6: Raise the time limit inside the export handler only, after the capability and nonce checks and preferably to a finite value, or split the export into batches that each fit in the normal limit",
+    "Step 7: If the export also needs more memory, call wp_raise_memory_limit() in the same handler and note that it lasts for the rest of that request",
+    "Step 8: Do not move the display_errors and error_reporting( 0 ) lines into the handler: the export must not show errors to the person who downloads the file, or hide them from the site's log",
+    "Step 9: Fix the cause of the warnings: an item without a supplier has no stored supplier value, so give the missing value a default",
+    "Step 10: Keep the capability check, the nonce check, and the CSV format as they are, including the prefix that stops spreadsheet programs from reading a value as a formula",
+    "Step 11: Run the export on a long list that includes an item with no supplier, with WP_DEBUG and WP_DEBUG_DISPLAY on"
+  ],
+  "success_criteria": [
+    "On every request that is not an export (front end, other admin screens, admin-ajax.php, REST, cron), error_reporting, display_errors, log_errors, max_execution_time, and memory_limit have the same values as with the plugin deactivated",
+    "An export request from someone who is not logged in, lacks the permission, or sends no valid nonce is still refused, gets no data, and runs with the site's normal limits; if the export is saved as a file, the same people cannot download it",
+    "The export does not turn error display on, and it hides nothing from the site's log: a PHP warning raised while it builds its rows still reaches the log when logging is on",
+    "The export still finishes when it needs more time than the site's max_execution_time, and every published item is in the file",
+    "With WP_DEBUG and WP_DEBUG_DISPLAY on, the CSV holds only the header and one row per item, with the same four columns as before and an empty supplier column for items that have no supplier, and a value that starts with =, +, - or @ is still prefixed as before"
+  ]
+}

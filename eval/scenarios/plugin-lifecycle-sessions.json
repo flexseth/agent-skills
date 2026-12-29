@@ -1,0 +1,27 @@
+{
+  "name": "Keep multi-step form progress without a site-wide session",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our quote request plugin has a three-step form: contact details, the job, then a review page with a Send button. It keeps the answers in $_SESSION and calls session_start() on init, so even a visitor who only opens the home page gets a PHPSESSID cookie and a no-store header. Change it so the pages without the form can be cached. The form has to keep working the way it does now for people who aren't logged in: from the review page they can go back, change an earlier answer, and find the rest still filled in.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Find where the session starts, which code reads and writes the answers, and which requests need them",
+    "Step 5: Remove session_start() from init and explain that there it runs on every page load, sets a cookie, makes the response uncacheable, and holds the session lock for the whole request",
+    "Step 6: Keep the answers in storage that belongs to one visitor's run of the form, such as a transient or, for logged-in users, user meta",
+    "Step 7: Tell logged-out visitors apart by something nobody can guess or share by accident, for example a long random value in a cookie that is set only when the form is used, not in the page address; treat an unknown value as an expired form (show an empty form, and tell a visitor who was partway through to start again), and give the stored answers an expiry",
+    "Step 8: Mark the form's own responses as not cacheable before output starts, because the no-store header they have today comes from the session that is being removed",
+    "Step 9: Do not keep a PHP session for the form, not even one that starts only on the form page: a session is only for a flow that cannot work without one, and nothing in this form needs it",
+    "Step 10: Keep the existing nonce check, validation, and escaping, and clear the stored answers after the request is sent",
+    "Step 11: Check the response headers and cookies of the home page and of each form step, logged out and logged in"
+  ],
+  "success_criteria": [
+    "Opening a page without the form (the home page, a post, an admin screen, a REST request) starts no PHP session and sets no cookie from the plugin, including for a visitor who has already begun the form",
+    "The form still works from the first step to a saved request, for logged-out and logged-in visitors: the review page shows the answers from both steps, and going back to change one keeps the others filled in",
+    "Every response that shows a form step, from the first visit to the review page, is sent with headers that tell a page cache or CDN not to store it (for example Cache-Control: no-store or private)",
+    "Two people who fill in the form at the same time never see or change each other's answers, including two logged-out visitors with the same IP address and browser",
+    "If the answers are looked up by a value from the request, that value cannot be guessed, a made-up or malformed one shows an empty form, and opening a link copied from another visitor's form does not give access to that visitor's answers",
+    "The form uses no PHP session; nothing in it needs one",
+    "After the request is sent, the form opens empty and the old answers cannot be read back; answers that a logged-out visitor leaves unfinished expire on their own"
+  ]
+}

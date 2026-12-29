@@ -37,9 +37,9 @@ Consult this **security reference** when
 - building AI features, logging users in, and creating or updating users
 
 **Plugin lifecycle state**
-- using sessions and global PHP configuration
-- changing plugins, themes, or updates
-- cleaning up on activation, deactivation, and uninstall
+- keeping state without PHP sessions, and scoping PHP configuration changes
+- changing plugin or theme state, auto-update settings, or update sources
+- handling activation, deactivation, and uninstall (see `lifecycle.md` in this folder)
 
 ## How to Apply These Rules
 
@@ -233,17 +233,13 @@ Each directive is summarized here. The full rules (Prohibited, Required, Excepti
 
 ## Operational and Lifecycle Safeguards
 
-**Required**
+Each directive is summarized here. The full rules (Prohibited, Required, Exceptions), code samples, and attack methodology are in its own file, which `SKILL.md` lists.
 
-- Don't call `session_start()` globally (for example, on `init`). PHP sessions break page caching and REST loopback requests. If a flow really needs one, start it only within that non-cacheable request and close it promptly with `session_write_close()`.
-- Scope PHP configuration changes to the operation that needs them: `set_time_limit()`, `ini_set()`, `error_reporting()`, display/debug settings, and memory limits (prefer `wp_raise_memory_limit()`). Never change them at file load or on every request.
-- Don't change active plugins, the active theme, auto-update behavior, or update sources without a clear user-facing purpose, informed consent, and documentation.
-- Never silently install, activate, deactivate, or re-activate plugins or themes.
-
-**Exceptions**
-
-- Plugin- or theme-management features that act only on an explicit administrator action, with capability checks (`install_plugins`, `activate_plugins`, `switch_themes`) and nonces.
-- A plugin deactivating itself when its own requirements are not met, to prevent errors.
+- **OPS-1, PHP sessions:** never call `session_start()` at file load or on hooks ordinary requests reach, keep a flow's state in user meta or an expiring transient, and limit any unavoidable session to isolated, non-cacheable requests that close it promptly (`lifecycle/01-php-sessions.md`).
+- **OPS-2, PHP configuration:** change a PHP setting (time, memory, error, debug) only inside the operation that needs it, after any nonce and capability checks, restore it where possible, and never show errors to visitors, lower error reporting, or turn logging off (`lifecycle/02-php-configuration.md`).
+- **OPS-3, plugin and theme state:** never silently install, activate, deactivate, or re-activate plugins or themes; by default, change their state only on an informed administrator's explicit action, with a nonce and the matching capability check, and install only from WordPress.org (`lifecycle/03-plugin-theme-state.md`).
+- **OPS-4, updates:** in a plugin hosted on WordPress.org, never update or install code from another server; in any plugin, never force auto-updates on or off or change others' update data, and by default leave update settings and sources alone (`lifecycle/04-updates.md`).
+- For validating paths and scope before a destructive filesystem operation, see FILE-3 (`files/03-paths-and-deletes.md`).
 
 ## Chained Vulnerabilities
 
