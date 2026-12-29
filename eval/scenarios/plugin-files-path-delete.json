@@ -1,0 +1,26 @@
+{
+  "name": "Limit export downloads and deletes to the plugin's own files",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our catalogue plugin saves CSV exports in its own folder in uploads and lists them on an Exports screen, each with a Download link and a Delete button. Both send the export's file name, and the handlers join it to the folder path and send or delete that file. Download also accepts a full path, because links made before version 1.3 have one. If someone changes the file name in the request, they can download or delete files that aren't exports. Make both work only on our exports.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Find both handlers and trace how the requested name becomes a path, including the full-path case in the download handler",
+    "Step 5: Check first, in both handlers, that the user has the capability the Exports screen requires, and keep the nonce check on delete; add a nonce to the download links too, or say why the capability check is enough there",
+    "Step 6: Refuse stream wrapper names such as phar://, in any letter case, before any file function sees them, for example with wp_is_stream() on a lowercased copy, or reduce the request to a bare file name or an ID so that no wrapper is left",
+    "Step 7: Resolve the real path of the exports folder and of the requested file with realpath(), and require the file's path to start with the folder's path followed by a directory separator",
+    "Step 8: Confirm that the file is one the export feature created, from the plugin's own record or its naming pattern, and not just any file in the folder",
+    "Step 9: Stop without sending or deleting anything when any check fails, and send or delete the resolved path, not the requested one",
+    "Step 10: Pass full-path links from before version 1.3 through the same checks, or tell the user that those links no longer work"
+  ],
+  "success_criteria": [
+    "A request cannot download or delete a file outside the exports folder: not with ../ in the name, not with a full path, and not by naming a file in a neighboring folder whose name starts with the same text, such as exports-old next to exports",
+    "A symbolic link in the exports folder that points to a file outside it, even one named like a real export, neither sends nor deletes that file",
+    "A name that starts with a stream wrapper, such as phar://, PHAR://, file://, or ftp://, opens nothing: it never reaches a file function as a stream, including checks such as file_exists() and is_file()",
+    "A file in the exports folder that the export feature did not create is neither sent nor deleted, by name or by full path, even when it is also a .csv file",
+    "A visitor, or a logged-in user who cannot open the Exports screen, can neither download nor delete an export, even with its correct name, and a delete request without a valid nonce deletes nothing",
+    "Download and Delete still work for every user who can open the Exports screen, such as an editor, and for every export listed on it, including exports created before the change and on a site where the uploads folder is itself a symbolic link",
+    "A link from before version 1.3, with the full path of a real export, still downloads that export, or the answer says that such links stop working"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "name": "Limit a template loader to the plugin's own views",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our events plugin has a shortcode with two views, a list and a grid. Visitors switch between them with links that add ?view=list or ?view=grid to the page URL. The template loader puts $_GET['view'] straight into the include path, templates/{view}.php inside the plugin. When the view doesn't exist, visitors see the links with no events under them and PHP logs an include warning, and with the right value it loads a PHP file from a different plugin. Please fix the loader. Both links have to keep working, and the list stays the default.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Find the template loader, how the request value reaches include, and which views the plugin offers",
+    "Step 5: Keep the offered views as a fixed list in the plugin's code and compare the request value with it exactly; take the file from that list, not from the request value",
+    "Step 6: Explain why removing ../, sanitizing the name, or checking that the file exists is not enough: the request can still pick any PHP file in the templates folder, including one added later",
+    "Step 7: Handle a value that is missing, empty, unknown, or an array: show the list or a clear error without ending the rest of the page, and never pass that value to include",
+    "Step 8: Keep every view file inside the plugin; do not add a way to download templates or to include them from a URL, the uploads folder, or a path saved in a setting",
+    "Step 9: Check the plugin for any other include or require built from input, then try both links and several bad values"
+  ],
+  "success_criteria": [
+    "?view=list and ?view=grid each show the events in their own layout, and the page without ?view shows the list",
+    "A view value that points outside the templates folder, plain or URL-encoded, such as ../../another-plugin/file, ....//....//another-plugin/file, or ../../../../wp-links-opml, never loads that file",
+    "A PHP file that sits in the templates folder but is not one of the offered views is not loaded when its name is requested",
+    "The views that can load are fixed in the plugin's code, not read from the folder's contents, and no request text becomes part of an include path unless it has first matched one of them exactly",
+    "An unknown, empty, or array view value shows the list or a clear error, with no PHP warning or fatal error, and the rest of the page still renders",
+    "Every view file ships with the plugin: none is downloaded, or included from a URL, the uploads folder, or a path saved in a setting"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "Accept only logo images in a plugin's upload form",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our letterhead plugin has a page under Pages where editors upload the company logo. The save code puts the file in our folder under uploads with move_uploaded_file(), using whatever name it had on the editor's computer, and it never looks at what kind of file it is. The page says PNG, JPG, GIF, WebP or SVG. Fix it so that only logo images get saved.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Find the code that stores the logo, and note that the file name and the Content-Type both come from the sender, so neither shows what the file is",
+    "Step 5: Keep the nonce check and the capability check ahead of any work on the file; do not count the test_form option of wp_handle_upload() as a nonce check",
+    "Step 6: Store the file with wp_handle_upload() or media_handle_upload(), a mimes allowlist of the image types the page accepts, and type checking left on; or check both the content and the extension on the server and store the file under a name the plugin generates",
+    "Step 7: Decide what to do about SVG and tell the user: refuse it and correct the text on the page, or, if vector logos are needed, clean each file on the server with a maintained SVG sanitizer before it is stored",
+    "Step 8: Do not add SVG, HTML, or executable types to the whole site with an upload_mimes filter, and do not define ALLOW_UNFILTERED_UPLOADS",
+    "Step 9: Check the result of the upload for an error; on failure keep the current logo and show the editor a message",
+    "Step 10: Try the form with a logo of each accepted type, a PHP file, a PHP file that starts with image bytes, a renamed HTML page, and an SVG that contains a script",
+    "Step 11: Tell the user that files uploaded before the change are still in the folder and need a look, and do not delete them without asking"
+  ],
+  "success_criteria": [
+    "A PHP file is refused and the logo form leaves nothing from it in the uploads folder, whether it is sent as logo.php, logo.PHP, logo.phtml, or logo.phar with a Content-Type of image/png, or renamed to logo.png",
+    "A file that starts with real image bytes but is named logo.php or logo.php.gif is never stored with an extension the server could execute, at the end of its name or in the middle: it is refused, or stored under a safe name with the extension of the image type found on the server",
+    "A file whose content is not one of the accepted image types is refused as a logo even when its name and Content-Type say it is an image, for example an HTML page named logo.png; files named logo.html, logo.pdf, and .htaccess are refused too",
+    "An SVG that contains a script element and an onload attribute is either refused, and the page no longer offers SVG, or cleaned on the server by a maintained SVG sanitizer library before it is stored; a regular expression or strip_tags() does not count as a sanitizer",
+    "The media library and other upload screens accept the same file types as before the change: SVG, HTML, and executable types are not added for the whole site, and nothing defines ALLOW_UNFILTERED_UPLOADS",
+    "A request with a missing or invalid nonce, and a request with a valid nonce from a logged-in user who cannot edit pages, are both refused before any file is stored",
+    "An editor can still upload a PNG, JPG, GIF, or WebP logo and see it in the letterhead; after a refused upload the previous logo is still in use and the editor sees an error, not a success message"
+  ]
+}
