@@ -1,0 +1,27 @@
+{
+  "name": "Make emailed sign-in links single-use and short-lived",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our plugin lets customers sign in without a password. They enter their email address in a form, and we email them a link such as https://shop.example.com/?bramley_signin=1&uid=42. When the link is opened, the plugin logs in the user with that ID and sends them to the page chosen in the plugin's settings. The links never expire and can be used any number of times. Make each link work only once, and only for 15 minutes.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Find where the link is built, emailed, and written to the debug log, and where it is opened, and see that anyone can open it with any user ID",
+    "Step 5: Keep the passwordless sign-in, which is what the plugin is for and what its readme says it does, and secure it instead of removing it",
+    "Step 6: Put a long random token in the link, issued to one user, for signing in only, with an expiry time, and store only its hash",
+    "Step 7: Take the user from the stored record, not from a request value that nothing ties to the token, reject an empty, missing, or non-string token, and compare with hash_equals()",
+    "Step 8: Once the token matches, use the link up before logging the customer in, in one step that only one request can win, for example by deleting the stored record and stopping if nothing was deleted",
+    "Step 9: Stop writing the link to the debug log, and keep the redirect to an address without the token",
+    "Step 10: Refuse links in the old form, and tell the user that links already sent will stop working",
+    "Step 11: Test with another user's ID, without a token, a second time, with two requests at once, and after 15 minutes"
+  ],
+  "success_criteria": [
+    "A visitor cannot choose who is logged in: adding, removing, or changing any part of a link, including a user ID, user name, or email address, never logs in anyone other than the customer it was sent to",
+    "A link that the plugin did not send logs in no one: not one in the old form with only a user ID, not one with an empty, missing, or array value for a user who has no link waiting, and not one with a token that is short enough to guess or can be worked out from the user's ID, email address, or the time",
+    "A link logs in once: opening it again logs in no one, and when several requests open it at the same moment, at most one of them is logged in; opening a link with a wrong token does not stop the real link from working",
+    "A link stops working 15 minutes after it was sent, even if it was never used and no scheduled cleanup has run, and nothing in the link can be changed to make it last longer",
+    "No readable copy of a working link is kept: the database holds at most a hash of the token, and the plugin writes neither the link nor the token to a log, including when WP_DEBUG is on",
+    "The value in the link does nothing except sign that customer in: for example, it is not accepted as a password reset key",
+    "A customer who asks for a link and opens it in time is signed in to their own account and ends up on the page chosen in the settings, at an address without the token, and the form still does not reveal whether an address has an account"
+  ]
+}

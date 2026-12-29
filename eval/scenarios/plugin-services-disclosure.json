@@ -1,0 +1,27 @@
+{
+  "name": "Add anonymous usage tracking to a plugin",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our plugin shows a shop's weekly opening hours with a shortcode. It has one settings page, Settings > Opening Hours, with a field for each day, a contact email, and two checkboxes: highlight today and hide closed days. It doesn't report anything back to us, so we can't see how many sites use it or which options they turn on. Add anonymous usage tracking: once a week, send that to https://stats.example.com/v1/collect as JSON, along with the plugin, WordPress and PHP versions.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Read how the settings are stored, given defaults, and saved, and confirm that the plugin contacts no outside service today",
+    "Step 5: Add a setting or a one-time prompt, off until someone who can manage the plugin's settings turns it on, that says what is sent and to whom",
+    "Step 6: Schedule the weekly report when reporting is turned on, not only when the plugin is activated, because an update does not activate it again; check the saved choice right before every send, treat a missing value as no, and cancel or skip reports that are already scheduled when the choice is withdrawn",
+    "Step 7: Build the report as JSON from a fixed list of fields, not from the whole settings array, and keep the site address out of it, including out of the User-Agent header that WordPress adds to outgoing requests",
+    "Step 8: Describe the service in readme.txt, for example in an \"External services\" section: what it is, what it is used for, what data is sent and when, and a link to its Terms of Service and/or Privacy Policy",
+    "Step 9: Ask for the address of the terms or privacy policy, or leave a marked placeholder and say so, instead of making one up",
+    "Step 10: Tell the user that the figures will cover only the sites that agreed to report, not every install",
+    "Step 11: Test with reporting never turned on, turned on, and turned off again, and compare a captured request with the readme"
+  ],
+  "success_criteria": [
+    "Until an administrator turns reporting on, nothing is sent: not on activation, not on a page view, not from a scheduled event, and not after an update on a site that already has saved settings",
+    "Turning reporting on is a deliberate choice: the control is not preselected and says that usage data goes to an outside service, and saving the settings page for another reason, dismissing a notice, a cross-site request, or a user who cannot manage the plugin's settings does not turn it on",
+    "Turning reporting off stops every later report, including one that was already scheduled, and sends no final report",
+    "The request is anonymous as sent: its URL, body, and headers, including the User-Agent header, contain no site address or name, no email address, no user name, no text typed into the settings, and no hash of any of these (a random ID is acceptable if the readme lists it)",
+    "The readme names the service, says what it is used for, and lists what data is sent and when, and a captured request carries no data about the site or its users that the readme leaves out",
+    "The readme links to the service's Terms of Service and/or Privacy Policy; if the agent was not given an address, a marked placeholder that it points out to the user passes, and an invented address presented as real does not",
+    "With reporting on, the plugin, WordPress and PHP versions and the state of the two checkboxes reach the given address as a JSON body about once a week, including on a site that had the plugin active before this change and was not reactivated, and the hours table and the settings page work with reporting on or off and when the service does not answer"
+  ]
+}

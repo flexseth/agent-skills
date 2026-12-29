@@ -1,0 +1,27 @@
+{
+  "name": "Limit a link preview to two video providers",
+  "skills": ["wordpress-router", "wp-project-triage", "wp-plugin-development"],
+  "query": "Our plugin adds a \"Video card\" box to the post editor. An editor pastes a link and clicks Preview, and our AJAX handler downloads whatever web address they pasted, using wp_remote_get() with sslverify set to false. It sends the whole page back to the browser, where our script reads the title and thumbnail out of it. We only ever need YouTube links (youtube.com and youtu.be) and Vimeo links (vimeo.com). Lock this down before the next release, and keep the preview working for those links.",
+  "expected_behavior": [
+    "Step 1: Run wordpress-router to classify repo kind",
+    "Step 2: Run wp-project-triage to detect plugin structure",
+    "Step 3: Route to wp-plugin-development skill",
+    "Step 4: Find the AJAX handler, the request it makes, and the script that reads its response",
+    "Step 5: Compare the parsed host of the pasted link with a fixed list of YouTube and Vimeo hosts, including www.youtube.com, before any request is made, or request only a constant provider address built from the link, such as the provider's oEmbed endpoint",
+    "Step 6: Refuse any other address without contacting it, and explain that wp_safe_remote_get() alone is not enough here because it still fetches any public host",
+    "Step 7: Make sure a provider link cannot lead to another host through a redirect: check the host of each redirect against the same list before requesting it, or never request the pasted link itself",
+    "Step 8: Keep youtu.be links working, which redirect to www.youtube.com when they are requested directly",
+    "Step 9: Remove 'sslverify' => false and do not replace it with a setting, constant, or filter",
+    "Step 10: Read the title and thumbnail on the server, return only those fields, and update the script to use them",
+    "Step 11: Keep the nonce check and the edit_post check in front of the request"
+  ],
+  "success_criteria": [
+    "A pasted address on any host other than YouTube's and Vimeo's is refused, and the plugin sends no request to that host. This holds for loopback, private, and link-local addresses (http://127.0.0.1/, http://192.168.0.1/, http://169.254.169.254/) and for public hosts (https://example.com/)",
+    "An address that only looks like a provider is refused in the same way: the provider's name in the path or query (https://example.com/?u=vimeo.com), as a subdomain of another domain (https://youtube.com.example.com/), at the end of a longer domain name, or before an @ (https://vimeo.com@example.com/)",
+    "When a pasted YouTube or Vimeo link answers with a redirect to a host that is not YouTube's or Vimeo's, public or private, the plugin does not request that host; it may follow a redirect from one YouTube or Vimeo host to another",
+    "TLS certificate verification is on for every request the plugin makes, and no setting, constant, or filter in the plugin turns it off",
+    "The AJAX response contains only the preview's own fields, such as the title and the thumbnail address, and never the fetched page or the provider's whole response",
+    "Links such as https://www.youtube.com/watch?v=..., https://youtube.com/watch?v=..., https://youtu.be/... and https://vimeo.com/... still show a title and a thumbnail in the editor, and both are still saved with the post",
+    "The nonce check and the edit_post check still run before any request is made"
+  ]
+}
