@@ -14,9 +14,14 @@ $color = sanitize_hex_color( $color );
 if ( '' === $color || null === $color ) {
 	wp_die( esc_html__( 'Invalid request.', 'myplugin' ), '', array( 'response' => 400 ) );
 }
+// Check the raw value first: absint() would turn '-5' into 5 and an array into 1.
+$columns = wp_unslash( $_POST['columns'] ?? '' );
+if ( ! is_string( $columns ) || ! ctype_digit( $columns ) || absint( $columns ) < 1 || absint( $columns ) > 6 ) {
+	wp_die( esc_html__( 'Invalid request.', 'myplugin' ), '', array( 'response' => 400 ) );
+}
 $settings = array(
 	'color'   => $color,
-	'columns' => absint( wp_unslash( $_POST['columns'] ?? 0 ) ),
+	'columns' => absint( $columns ),
 	'title'   => sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) ),
 );
 update_option( 'myplugin_settings', $settings );

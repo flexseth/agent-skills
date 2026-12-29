@@ -3,4 +3,4 @@ check_admin_referer( 'myplugin_save' );      // Admin forms and admin-post.php.
 if ( ! current_user_can( 'manage_options' ) ) {
 	wp_die( esc_html__( 'Operation not allowed.', 'myplugin' ), '', array( 'response' => 403 ) );
 }
-update_option( 'myplugin_color', sanitize_text_field( wp_unslash( $_POST['color'] ?? '' ) ) );
+update_option( 'myplugin_label', sanitize_text_field( wp_unslash( $_POST['label'] ?? '' ) ) );

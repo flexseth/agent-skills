@@ -7,4 +7,4 @@ if ( ! wp_verify_nonce( $nonce, 'myplugin_save' ) ) {
 if ( ! current_user_can( 'manage_options' ) ) {
 	wp_die( esc_html__( 'Operation not allowed.', 'myplugin' ), '', array( 'response' => 403 ) );
 }
-update_option( 'myplugin_color', sanitize_text_field( wp_unslash( $_POST['color'] ?? '' ) ) );
+update_option( 'myplugin_label', sanitize_text_field( wp_unslash( $_POST['label'] ?? '' ) ) );

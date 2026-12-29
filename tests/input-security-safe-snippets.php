@@ -175,7 +175,7 @@ function cases() {
 		$cases[ $case ] = array( '03-validate-sanitize-type.md', '// Safe: browser/admin POST handler.', 'url-valid.php', false );
 	}
 	foreach ( array( 'option-nonce-invalid', 'option-capability-denied', 'option-valid' ) as $case ) {
-		$cases[ $case ] = array( '06-allowlist-sensitive-positions.md', '// Safe: the request can only pick from a fixed map.', 'option.php', false );
+		$cases[ $case ] = array( '06-allowlist-sensitive-positions.md', '// Safe: the request can only pick from a fixed map, and each entry names the sanitizer for its type.', 'option.php', false );
 	}
 	foreach ( array( 'callback-nonce-invalid', 'callback-denied', 'callback-valid', 'callback-unmapped' ) as $case ) {
 		$cases[ $case ] = array( '06-allowlist-sensitive-positions.md', ' * Safe: the request can only pick a callback the plugin owns.', 'callback-valid.php', false );
